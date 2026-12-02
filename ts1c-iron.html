@@ -41,9 +41,10 @@
 </div>
 
 <h2>Block diagram</h2>
-<div class="diagram"><a href="img/ts1c-iron.svg"><img src="img/ts1c-iron.svg" width="1400" height="413" alt="TS1C iron block diagram: USB-C and the dock contacts with their switches on the left feed the VBUS node; the SC8815 links the node with the supercapacitor; the CH579M in the middle; the heater switch, the heater, the thermocouple amplifier and the sensors of the tip, and the button, LED and power hold of the handle on the right"></a></div>
-<p>Pins and buses as the firmware drives them. The orange lines carry power: both inputs and the heater meet at one
-  node, and the SC8815 moves energy between that node and the supercapacitor in either direction.</p>
+<div class="diagram"><a href="img/ts1c-iron.svg"><img src="img/ts1c-iron.svg" width="1400" height="1225" alt="TS1C iron block diagram: the CH579M in the middle; the crystals, the power hold, the link to the station, the BOOST button and the tail LED above it; USB-C, the PD chip and the dock contacts with their switches on the left; the cold-junction thermistor, the thermocouple amplifier, the current source, the heater switch and the tip on the right; the SC8815, the supercapacitor and its thermistor below; the inputs, the SC8815 and the heater switch meet at the VBUS node along the bottom"></a></div>
+<p>Pins and buses as the firmware drives them. The thick lines carry power: yellow from USB-C, red from the dock
+  contacts, orange the node both inputs feed and the heater draws from, teal the supercapacitor. The SC8815 moves energy
+  between the node and the supercapacitor in either direction.</p>
 
 <h2>Photos</h2>
 <div class="photos">
