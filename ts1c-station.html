@@ -102,9 +102,9 @@
     supply the iron charged at 1.017&nbsp;A with no trip, where the 1.5&nbsp;A value tripped at every switch-on
     <span class="src m">measured</span>.</li>
   <li><strong>The iron-in-dock sensor</strong> has two halves: PA2, a digital input with a pull-up, low when the iron is in;
-    and AIN0 on PA4, where a voltage outside 1.5–2.2&nbsp;V means the iron is in <span class="src c">stock code</span>. The
-    window around 1.65&nbsp;V looks like a linear Hall sensor at rest and PA2 like a mechanical contact
-    <span class="src h">guess</span>. That docking and lifting are seen is <span class="src m">measured</span>; which half
+    and AIN0 on PA4, where a voltage outside 1.5–2.2&nbsp;V means the iron is in <span class="src c">stock code</span>. It is a
+    Hall sensor (the author's word); the window around 1.65&nbsp;V looks like its output at rest, and PA2 like a
+    mechanical contact <span class="src h">guess</span>. That docking and lifting are seen is <span class="src m">measured</span>; which half
     fires is not known.</li>
 </ul>
 <p>With the iron docked OpenWare waits 2.5&nbsp;s, switches the dock on at 5&nbsp;V, and 2&nbsp;s later raises the PD voltage
