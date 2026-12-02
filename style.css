@@ -314,7 +314,8 @@ footer {
   border-radius: 12px;
   overflow-x: auto;
 }
-/* At most 3/4 of the natural size (11 px text), shrinking to the page, never below 1100 px: a phone scrolls. */
+/* At most the width in the tag (7/8 of the natural size, 13 px line tags), shrinking to the page, never below
+   1100 px: a phone scrolls. */
 .diagram img { display: block; margin: 0 auto; max-width: 100%; min-width: 1100px; height: auto; }
 
 .screens-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
