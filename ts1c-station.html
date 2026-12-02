@@ -64,12 +64,36 @@
   the bench <span class="src m">measured</span>.</p>
 <ul>
   <li>The antenna is a spring coil, marked "RF ANT" on the FCC photo <span class="src p">photo</span>.</li>
-  <li>Flash: the Miniware loader at 0x0000–0x3FFF (the <code>TS1C_DFU</code> disk), the application from 0x4000, DataFlash at
+  <li>Flash: 250&nbsp;KB for code and 2&nbsp;KB of DataFlash, by the datasheet. The Miniware loader at 0x0000–0x3FFF (the <code>TS1C_DFU</code> disk), the application from 0x4000, DataFlash at
     0x3E800, the WCH ROM loader at 0x3F000. SWD is off and the programmer cannot read the flash: the configuration word
     was read off a dump of the station <span class="src m">measured</span>. OpenWare puts its own loader at 0x4000 and the
     application at 0x6000, and keeps the settings in the DataFlash page.</li>
   <li>No LED is driven by the stock firmware, and there is no temperature sensor; the chip's own one is read only by the
     Bluetooth library for radio calibration <span class="src c">stock code</span>.</li>
+</ul>
+
+<h2>How it boots</h2>
+<div class="diagram"><a href="img/ts1c-boot.svg"><img src="img/ts1c-boot.svg" width="1400" height="1158" alt="TS1C boot diagram, the same for the station and the iron: after a reset the Miniware loader reads the button and checks the string at 0x4300, then jumps to the OpenWare loader, which starts the OpenWare app or stays; the app and the loader write each other over USB, the Miniware USB disk writes once and on the way back; on the right the flash map with sizes and the RAM area that survives a reset; below, the stock chain"></a></div>
+<p>The station and the iron start the same way. After a reset the Miniware loader at 0x0 reads the button once (B on
+  the station, the handle's button on the iron); held, it opens its USB disk. Otherwise it compares 18 bytes at 0x4300
+  with the application's name and jumps to 0x4000; nothing else is checked <span class="src c">stock code</span>. With
+  OpenWare the image at 0x4000 is the OpenWare loader, which carries that name. It stays when the application asked for
+  it or is not valid, waits 5&nbsp;s for a computer after a watchdog reset, and otherwise starts the application at 0x6000
+  at once.</p>
+<ul>
+  <li><strong>Updates go over USB, no buttons</strong>: the loader writes the application (<code>ts1c.py flash</code>,
+    3.1&nbsp;s on the station, 2.6&nbsp;s on the iron), the application writes the loader (<code>ts1c.py flash-loader</code>,
+    since v0.7.0, a quarter of a second) <span class="src m">measured</span>. What makes an image bootable is written last,
+    after a read-back: the application's first 64 bytes, the loader's name at 0x4300.</li>
+  <li><strong>The Miniware disk</strong> (<code>TS1C_DFU</code> on the station, <code>TS1C_xxxx</code> on the iron) installs
+    OpenWare once, the loader and the application in one HEX, and is the way back. It refuses addresses below 0x4000, so
+    the Miniware loader stays. It writes with no read-back, the first copy of a file always ends as <code>.ERR</code>, and
+    it starts nothing afterwards: plug the device in again <span class="src m">measured</span>.</li>
+  <li><strong>A crash or a hang</strong> lands in the OpenWare loader: a crash writes its record and resets into it, a hang
+    is reset by the watchdog into the 5&nbsp;s window <span class="src m">measured</span>.</li>
+  <li>Not tested: a reset in the middle of <code>flash-loader</code>, before the name is written, should open the Miniware
+    disk <span class="src h">guess</span>. The iron's Miniware loader was never read out: what it does comes from the
+    stock application and the station's loader.</li>
 </ul>
 
 <h2>Power</h2>

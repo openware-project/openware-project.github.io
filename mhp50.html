@@ -67,6 +67,29 @@
     the settings in a page of their own that an update does not overwrite.</li>
 </ul>
 
+<h2>How it boots</h2>
+<div class="diagram"><a href="img/mhp50-boot.svg"><img src="img/mhp50-boot.svg" width="1400" height="1187" alt="MHP50 boot diagram: after a reset the Miniware loader checks button A, the authenticity chip and the stack word, then jumps to the OpenWare loader, which starts the OpenWare app or stays; the app and the loader write each other over USB, the Miniware USB disk writes once and on the way back; on the right the flash map with sizes and the RAM area that survives a reset; below, the stock chain"></a></div>
+<p>Two loaders and the application. After every reset the Miniware loader runs first: button A held opens its USB disk
+  <code>MHP50_DFU</code>; otherwise it checks the authenticity chip and jumps to 0x08010000 if the first word there, the
+  only one it checks, looks like a stack pointer <span class="src c">stock code</span>. That is the OpenWare loader. It stays when the
+  application asked for it, after a watchdog reset or when the application is not valid, and starts the application
+  otherwise.</p>
+<ul>
+  <li><strong>Updates go over USB, no buttons</strong>: the loader writes the application (<code>make flash</code>), the
+    application writes the loader (<code>make flash-loader</code>) <span class="src m">measured</span>. Each writes only the
+    other's window, erases its first page first and writes the words that make it bootable last, so a write cut short
+    leaves an image that does not start: the application stays in the loader, and a broken loader sends the next reset to
+    the Miniware disk.</li>
+  <li><strong>The Miniware disk</strong> installs the OpenWare loader once on a stock plate, together with the application
+    in one HEX, and is the way back <span class="src m">measured</span>. It writes nothing below 0x08010000, so the Miniware
+    loader cannot be erased this way <span class="src c">stock code</span>.</li>
+  <li><strong>A crash or a hang</strong> lands in the loader: a crash leaves a record with the address of the faulting
+    instruction, a hang comes back by the watchdog in 11.8&nbsp;s. The heater goes off first: 3.67&nbsp;A from the bench
+    supply fell to 0.01&nbsp;A within one sample <span class="src m">measured</span>.</li>
+  <li>Not tested: a power loss while the loader is being written; the next reset should open the Miniware disk
+    <span class="src h">guess</span>.</li>
+</ul>
+
 <h2>Power</h2>
 <p>Two inputs, each with its own switch; only one is ever on.</p>
 <ul>
