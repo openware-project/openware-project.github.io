@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the emulators work — OpenWare</title>
+<meta name="description" content="The OpenWare emulators are the device firmware itself, built for WebAssembly over a model of the hardware: how the TS1C station and the MHP50 plate run in a browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C station</a>
+    <a href="ts1c-iron.html">TS1C iron</a>
+    <a href="mhp50.html">MHP50 plate</a>
+    <a href="emulators.html">Emulators</a>
+  </nav>
+</header>
+
+<main class="doc">
+
+<h1>How the emulators work</h1>
+<p class="lead">Each emulator is the device's firmware itself, compiled with Emscripten to WebAssembly and put inside a
+  drawing of the device. The interface — what each press does, every pixel on the glass, the menus and the settings — is
+  the same C that runs on the device. Under it sits a model of the hardware: the chips the firmware talks to, and the
+  iron or the plate it heats, so nothing gets hot. Each emulator is one HTML file that also opens from a disk.</p>
+
+<div class="links">
+  <a class="btn primary" href="https://openware-project.github.io/openware-ts1c/emulator/">TS1C station emulator</a>
+  <a class="btn primary" href="https://openware-project.github.io/openware-mhp50/emulator/">MHP50 plate emulator</a>
+</div>
+
+<p>The two are built differently. The station's emulator models the microcontroller's registers, so the firmware runs
+  down to its interrupt handler. The plate's models the firmware's drivers one level up, because its main loop never
+  returns.</p>
+
+<h2>TS1C station</h2>
+<p><code>make emulator</code> in <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c</a> builds
+  <code>web/emulator/index.html</code> from the station's interface code — <code>ui_station.c</code>,
+  <code>home_station.c</code>, <code>settings_station.c</code>, <code>oled.c</code> and the fonts, logo, QR code and version
+  — over a model in <code>tools/emulator/proto.c</code>.</p>
+
+<h3>What runs for real</h3>
+<ul>
+  <li><code>ui_station_init()</code> at start, <code>ui_station_poll()</code> every millisecond of model time, and the
+    encoder's timer interrupt handler on the phases of PA5/PA6 for as long as the firmware keeps that timer and its
+    interrupt on; one click is 4&nbsp;ms of phases.</li>
+  <li>Buttons A and B are levels on PA0 and PA1, so the debounce, the long press, the steps while held and waking from
+    sleep are the firmware's own.</li>
+  <li>The Bluetooth stack's clock is the model's time in its 625&nbsp;µs ticks.</li>
+</ul>
+
+<h3>Registers</h3>
+<p>The firmware writes the CH579's registers by address. The build rewrites WCH's register header so that every
+  0x4000xxxx address becomes an offset into a 64&nbsp;KB buffer; addressed as they are, the page would need a gigabyte of
+  memory. A small override header, included into every file, turns the SPI0 data and flag registers into calls to a
+  model of the SSD1306: it takes D/C and CS from port B and keeps the display on/off state, the contrast, the column and
+  page window and the pixels. The few addresses the firmware defines itself — the interrupt enable registers, the
+  Miniware loader's version, the settings record, the version string pointer — get buffers of their own.</p>
+
+<h3>The model around the station</h3>
+<ul>
+  <li>The settings page lives in RAM, so every load of the page is a new station with no iron of its own.</li>
+  <li>Pairing is modelled by its outcome: an iron put in the dock is checked, and 8&nbsp;s later, if it is linked, it is the
+    station's own. The dock's power and its cut for the check, other irons and the 45&nbsp;s search are not modelled; the
+    dock sensor is whatever the page says.</li>
+  <li>USB&nbsp;PD is the author's charger: a 12&nbsp;V 3&nbsp;A contract and a 2800&nbsp;mA dock budget.</li>
+  <li>The buzzer beeps through WebAudio, 100&nbsp;ms at 4&nbsp;kHz per beep, once the browser allows sound after the first
+    input. The firmware's log is printed under the picture.</li>
+</ul>
+
+<h3>The iron</h3>
+<p>A model of the iron takes the place of the Bluetooth code. The station links to it 1.5&nbsp;s after the iron is on and
+  allowed, writes the dock word and the settings to its own iron first, and reads the telemetry every 420&nbsp;ms. The
+  link ends when the station drops it or the iron turns off, and then the iron forgets the dock word and stops
+  heating.</p>
+<ul>
+  <li>The tip: 1.7&nbsp;J/K, losing 0.018&nbsp;W/K to a 25&nbsp;°C room — cooling at 2.5–2.9&nbsp;°C/s around 280&nbsp;°C, as in a
+    bench log of the real iron. The regulator gives the losses at the setpoint plus 2&nbsp;W per degree below it.</li>
+  <li>Out of the dock it heats from the supercapacitor up to V²/R at a 12.2&nbsp;V node, 35.5&nbsp;W, and no more than 9.96&nbsp;A
+    out of the supercapacitor. Docked at 12&nbsp;V with a budget, charging comes first, the way the firmware sizes it, and
+    the heater gets the rest: 19.2&nbsp;W of a 2800&nbsp;mA budget.</li>
+  <li>The supercapacitor: 750&nbsp;F between 2.6 and 4.1&nbsp;V, starting at 3.7&nbsp;V, with a 90&nbsp;% converter each way;
+    below 2.6&nbsp;V the heat goes off. The iron holds its power the way its firmware does: in the dock or linked, else it
+    turns off after 7&nbsp;s.</li>
+  <li>The handle button held for over 0.5&nbsp;s out of the dock is the boost; the LED follows the iron's firmware.</li>
+  <li>Not in the model: the steps of the heater current limiter, the 2.5&nbsp;s before the dock powers its contacts, the
+    first 2&nbsp;s at 5&nbsp;V, the low-charge rule, the rest started from a phone.</li>
+</ul>
+
+<h3>The page</h3>
+<p>The station is drawn in SVG and CSS from a photo. The screen is a 128 × 64 canvas at exactly 4×, with yellow rows 0–15,
+  cyan rows 16–63 and the dark band between them, dark when the firmware turns the panel off and dimmer at a low
+  contrast. The encoder turns with the mouse wheel, by dragging around it, with − and + or the arrow keys; A and B take a
+  click, a touch or the keys A and B. The iron, drawn from the author's photo, is lifted and docked with a click, and its
+  button stays pressed for as long as the finger is on it.</p>
+
+<h2>MHP50 plate</h2>
+<p><code>make emulator</code> in <a href="https://github.com/openware-project/openware-mhp50">openware-mhp50</a> builds
+  <code>docs/emulator/index.html</code> from the plate's own interface: <code>main.c</code> (what each press does and every
+  word on the glass), <code>screen.c</code> and <code>lcd.c</code> (the drawing), the fonts, <code>chart.c</code>,
+  <code>profile.c</code> and <code>settings.c</code>, over a stub plate in <code>tools/proto/proto.c</code>.</p>
+
+<h3>Running a loop that never returns</h3>
+<p>Everything the interface is made of is <code>static</code> inside <code>main.c</code>, so the emulator includes that file as
+  text instead of linking it. Its <code>main()</code> is renamed and runs once: its own setup runs, and the first pass of
+  its endless loop leaves through a <code>longjmp</code> in a stub. From then on the page calls one pass of that loop at a
+  time, the only piece of <code>main.c</code> the emulator repeats: a browser cannot return from a <code>for (;;)</code>,
+  and WebAssembly has no coroutine to leave one in.</p>
+
+<h3>The model</h3>
+<ul>
+  <li><strong>The panel</strong>: a stub reads the ST7735 command stream the drawing code writes — column and row windows,
+    memory writes and the pixels — into an RGB565 frame buffer the page blits. The same stub draws the screen pictures
+    on the project pages.</li>
+  <li><strong>The buttons</strong>: the firmware's button driver masks interrupts with instructions WebAssembly does not have,
+    so its state machine is repeated in the model with its timings: a read every 15&nbsp;ms, a press counted on two reads,
+    a hold reported at 700&nbsp;ms. The page only says which button is down.</li>
+  <li><strong>The plate</strong>: a BS50 head, the DC jack at 26&nbsp;V, no USB&nbsp;PD, a tilt sensor that answers and no
+    protection that trips. The temperature comes from an inertial model that answers the heater and the fan: it climbs
+    at most 1.5&nbsp;°C/s, slower the hotter it is, and loses heat to the room faster with the fan on. The regulator is a
+    stub here, so the model chases its target directly: the screens show the lag of a plate, not the firmware's PID.</li>
+  <li><strong>The disk</strong>: the profiles of the repository are embedded in the page and parsed by the firmware's real
+    profile parser, plus one file that does not parse. There is no computer, no USB
+    volume and no run log.</li>
+</ul>
+<p>The page draws the plate's body, the glass, the light strip and the two buttons at its sides.</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT licence
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS1C station inside — OpenWare</title>
+<meta name="description" content="What is inside the Miniware TS1C soldering station base and how the OpenWare firmware drives it: block diagram, chips, power, dock, interface, pin map.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C station</a>
+    <a href="ts1c-iron.html">TS1C iron</a>
+    <a href="mhp50.html">MHP50 plate</a>
+    <a href="emulators.html">Emulators</a>
+  </nav>
+</header>
+
+<main class="doc">
+
+<h1>TS1C station: inside</h1>
+<p class="lead">The station is the base of the TS1C: a screen, two buttons, an encoder and a dock that charges the
+  iron. It has no heater and no battery of its own: it lives on its USB-C input, keeps the settings and talks to the
+  iron over Bluetooth. This page is what the <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c</a>
+  firmware knows about the hardware (board H1.80, stock firmware V1.60). The iron has
+  <a href="ts1c-iron.html">its own page</a>.</p>
+
+<p>The board was not traced. The facts come from the disassembled stock firmware, from measurements on the author's
+  bench and from photos: the internal photos of the FCC filing and the teardown in Kerry Wong's blog. Each one says
+  where it comes from:</p>
+
+<div class="legend">
+  <div><span class="src m">measured</span> seen or measured on the author's station</div>
+  <div><span class="src c">stock code</span> seen in the disassembled stock firmware</div>
+  <div><span class="src p">photo</span> read off a photo of the board</div>
+  <div><span class="src h">guess</span> our explanation, not checked</div>
+</div>
+
+<h2>Block diagram</h2>
+<div class="diagram"><a href="img/ts1c-station.svg"><img src="img/ts1c-station.svg" width="1058" height="515" alt="TS1C station block diagram: USB-C power, the PD chip, the 3.3 V supply and the dock power path with its shunt, comparator and switch on the left, the CH579M in the middle, the dock contacts and sensor, the display board, the buzzer, the antenna and the crystals on the right"></a></div>
+<p>Pins and buses as the firmware drives them. The orange line is the dock's power path from USB-C to the iron.</p>
+
+<h2>Photos</h2>
+<div class="photos">
+  <figure><img src="img/ts1c-station-004.jpg" width="953" height="637" alt="The station opened: the aluminium top with the iron's cradle, the main board in the base, the spring antenna and the flat cable to the display board"><figcaption>Opened: the top with the cradle, the main board in the base</figcaption></figure>
+  <figure><img src="img/ts1c-station-005.jpg" width="953" height="637" alt="The main board from above: the CH579M near the flat cable connector, the spring antenna, three 100 µF capacitors, the dock switch and the R010 shunt"><figcaption>Main board, top: CH579M, antenna, three 100&nbsp;µF capacitors, dock switch, R010 shunt</figcaption></figure>
+  <figure><img src="img/ts1c-station-008.jpg" width="953" height="637" alt="The main board from below: the USB-C connector, a square power inductor and small chips and transistors"><figcaption>Main board, bottom: USB-C, the DC-DC inductor</figcaption></figure>
+  <figure><img src="img/ts1c-station-009.jpg" width="953" height="637" alt="The display board, connector side: the encoder and four test pads"><figcaption>Display board: the encoder</figcaption></figure>
+  <figure><img src="img/ts1c-station-012.jpg" width="953" height="637" alt="The display board, other side: buttons A and B and the soldered OLED flex"><figcaption>Display board, other side: buttons A and B, the OLED flex</figcaption></figure>
+</div>
+<p>Internal photos from Miniware's FCC filing, <a href="https://fccid.io/2ATIFTS1C-S">FCC ID 2ATIFTS1C-S</a>, taken by the
+  SGS lab.</p>
+
+<h2>Microcontroller</h2>
+<p>A WCH <strong>CH579M</strong>: a Cortex-M0 with a Bluetooth LE 4.2 radio and 32&nbsp;KB of RAM, in QFN48
+  <span class="src c">stock code</span> <span class="src p">photo</span>. It runs at 32&nbsp;MHz from a 32&nbsp;MHz crystal; a
+  32&nbsp;768&nbsp;Hz crystal on PA10/PA11 clocks the RTC and the Bluetooth stack. That second crystal is not found on the
+  photos, but it works: OpenWare starts Bluetooth only once the RTC counts from it, and the station links to the iron on
+  the bench <span class="src m">measured</span>.</p>
+<ul>
+  <li>The antenna is a spring coil, marked "RF ANT" on the FCC photo <span class="src p">photo</span>.</li>
+  <li>Flash: the Miniware loader at 0x0000–0x3FFF (the <code>TS1C_DFU</code> disk), the application from 0x4000, DataFlash at
+    0x3E800, the WCH ROM loader at 0x3F000. SWD is off and the programmer cannot read the flash: the configuration word
+    was read off a dump of the station <span class="src m">measured</span>. OpenWare puts its own loader at 0x4000 and the
+    application at 0x6000, and keeps the settings in the DataFlash page.</li>
+  <li>No LED is driven by the stock firmware, and there is no temperature sensor; the chip's own one is read only by the
+    Bluetooth library for radio calibration <span class="src c">stock code</span>.</li>
+</ul>
+
+<h2>Power</h2>
+<p>Everything runs from the station's USB-C VBUS.</p>
+<ul>
+  <li><strong>USB&nbsp;PD</strong> is negotiated by an <strong>ET7301B</strong>, compatible with the FUSB302B, on a software
+    I²C bus (SCL PB1, SDA PB2, address 0x22) with its interrupt on PB0 <span class="src c">stock code</span>
+    <span class="src p">photo</span>. On the author's charger the station makes its 5 and 12&nbsp;V contracts: 1866 of them
+    in 2&nbsp;h 45&nbsp;min with no soft reset, reject or CRC error <span class="src m">measured</span>.</li>
+  <li>The stock firmware is a PD 2.0 sink for fixed PDOs only: 5&nbsp;V first and, with the iron docked, a staircase up to the
+    highest fixed PDO; the manual asks for a 20&nbsp;V 45&nbsp;W source. Without PD it shows <code>CONFIG</code>, turns
+    Bluetooth off and only serves its settings disk <span class="src c">stock code</span>. OpenWare takes the highest fixed
+    PDO up to 12&nbsp;V with 3&nbsp;A or more, else 5&nbsp;V, and gives the dock the contract's current less 200&nbsp;mA.</li>
+  <li>A <strong>DC-DC</strong> marked HAF2D with its inductor makes the 3.3&nbsp;V for the logic
+    <span class="src p">photo</span>; its type and output are <span class="src h">guess</span>. Three 100&nbsp;µF 25&nbsp;V
+    capacitors sit on VBUS and a Schottky diode S32 next to them <span class="src p">photo</span>.</li>
+</ul>
+
+<h2>Dock</h2>
+<p>The dock has two contacts. Through them the station powers and charges the iron, and its budget of current reaches the
+  iron over Bluetooth with the dock word.</p>
+<ul>
+  <li><strong>Power on the contacts</strong>: PB9 high puts VBUS on them <span class="src c">stock code</span>; the contacts read
+    4.93&nbsp;V with PB9 high and 308&nbsp;mV after it went low <span class="src m">measured</span>. The switch is an
+    HM4805A, a dual P-MOSFET <span class="src p">photo</span>; that PB9 drives it is <span class="src h">guess</span>.</li>
+  <li><strong>Over-current</strong>: a 10&nbsp;mΩ shunt (R010) sits in the dock's VBUS line <span class="src p">photo</span>.
+    The reference for the current limit is a PWM on PB3 (PWM9, 10&nbsp;kHz, 128 steps); an over-current comes as a rising
+    edge on PA9, and the interrupt drops PB9 at once <span class="src c">stock code</span>. That the shunt feeds a comparator
+    against the filtered PWM is <span class="src h">guess</span>; the trip itself was seen with a 1.5&nbsp;A reference and
+    with 12&nbsp;V put straight on the contacts <span class="src m">measured</span>.</li>
+  <li>OpenWare holds the reference at 104 of 128, the stock firmware's value for a 3&nbsp;A PDO: from a 5.000&nbsp;V bench
+    supply the iron charged at 1.017&nbsp;A with no trip, where the 1.5&nbsp;A value tripped at every switch-on
+    <span class="src m">measured</span>.</li>
+  <li><strong>The iron-in-dock sensor</strong> has two halves: PA2, a digital input with a pull-up, low when the iron is in;
+    and AIN0 on PA4, where a voltage outside 1.5–2.2&nbsp;V means the iron is in <span class="src c">stock code</span>. The
+    window around 1.65&nbsp;V looks like a linear Hall sensor at rest and PA2 like a mechanical contact
+    <span class="src h">guess</span>. That docking and lifting are seen is <span class="src m">measured</span>; which half
+    fires is not known.</li>
+</ul>
+<p>With the iron docked OpenWare waits 2.5&nbsp;s, switches the dock on at 5&nbsp;V, and 2&nbsp;s later raises the PD voltage
+  without switching the dock off: 12&nbsp;V put on the contacts at once tripped the protection at switch-on, and with the
+  staircase the iron charges at 12.3&nbsp;V with no trip <span class="src m">measured</span>. Docked at 12&nbsp;V the iron's
+  heater took 1621&nbsp;mA and its charger 1171&nbsp;mA of a 2800&nbsp;mA budget <span class="src m">measured</span>. A lifted
+  iron loses power at once; the stock firmware kept the last PD voltage, up to 20&nbsp;V, on the contacts for up to
+  300&nbsp;ms.</p>
+
+<h2>Interface</h2>
+<ul>
+  <li><strong>Screen</strong>: an SSD1306, 128 × 64, on SPI0 at 8&nbsp;MHz, transmit only (SCK PA13, MOSI PA14, reset PA12,
+    D/C PB17, CS PB18) <span class="src c">stock code</span>. The panel is two-colour, rows 0–15 yellow and 16–63 cyan, with a
+    dark band of about 0.8 row between them <span class="src m">measured</span>. The stock firmware sends the frame by DMA,
+    OpenWare without; a frame goes out in about 1.7&nbsp;ms, and the slowest screen draws and sends in 17&nbsp;ms.</li>
+  <li><strong>Buttons</strong> A (PA0) and B (PA1), low when pressed; the stock firmware polls them every 21&nbsp;ms and counts
+    525&nbsp;ms as a long press. B held while plugging into a computer starts the Miniware loader.</li>
+  <li><strong>Encoder</strong> on PA5/PA6: a click is a full cycle of four transitions, both phases high at rest
+    <span class="src m">measured</span>. OpenWare reads it in a 1&nbsp;kHz timer interrupt.</li>
+  <li>The buttons, the encoder and the screen are on a separate display board, joined to the main board by a flat cable
+    <span class="src p">photo</span>.</li>
+  <li><strong>Buzzer</strong> on PB19, TMR0 remapped to it, 4&nbsp;kHz at 12.5&nbsp;%, as the stock firmware does; OpenWare's
+    beeps are heard <span class="src m">measured</span>. The buzzer itself is not found on the photos.</li>
+  <li><strong>Bluetooth</strong>: the station is the central, one link. The stock firmware uses service 0xFFE0 and connects to
+    the MAC in <code>config.TXT</code>. OpenWare looks for an iron named <code>TS1C-</code> with the Nordic UART service, asks
+    for an ATT MTU of 146 and talks to it in SCPI text commands; it links only to the iron that passed the check in its own
+    dock. The transmitter runs at 0&nbsp;dBm.</li>
+  <li><strong>USB</strong> on PB10/PB11 through the same USB-C. The stock firmware is a flash drive with <code>config.TXT</code>;
+    OpenWare's loader is a vendor device and its application a serial port (USB 1209:0001) with SCPI commands.</li>
+  <li>UART0 TX on PB7 at 1&nbsp;Mbaud is the stock firmware's debug output; OpenWare does not use it.</li>
+</ul>
+
+<h2>Pin map</h2>
+<div class="table-wrap"><table>
+  <tr><th>Pin</th><th>What is on it</th></tr>
+  <tr><td>PA0</td><td>button A, low when pressed <span class="src c">stock code</span></td></tr>
+  <tr><td>PA1</td><td>button B; held at plug-in, the Miniware loader <span class="src c">stock code</span></td></tr>
+  <tr><td>PA2</td><td>iron-in-dock sensor, digital, low when docked <span class="src c">stock code</span></td></tr>
+  <tr><td>PA4</td><td>AIN0: iron-in-dock sensor, analog, docked outside 1.5–2.2&nbsp;V <span class="src c">stock code</span></td></tr>
+  <tr><td>PA5, PA6</td><td>encoder phases <span class="src m">measured</span></td></tr>
+  <tr><td>PA7</td><td>configured as an input, never read <span class="src c">stock code</span></td></tr>
+  <tr><td>PA9</td><td>dock over-current, rising-edge interrupt <span class="src c">stock code</span> <span class="src m">measured</span></td></tr>
+  <tr><td>PA10, PA11</td><td>32&nbsp;768&nbsp;Hz crystal <span class="src c">stock code</span></td></tr>
+  <tr><td>PA12, PA13, PA14</td><td>OLED reset, SCK, MOSI <span class="src c">stock code</span></td></tr>
+  <tr><td>PB0</td><td>PD chip interrupt <span class="src c">stock code</span></td></tr>
+  <tr><td>PB1, PB2</td><td>software I²C to the PD chip <span class="src c">stock code</span></td></tr>
+  <tr><td>PB3</td><td>PWM9: dock current-limit reference, 10&nbsp;kHz <span class="src c">stock code</span></td></tr>
+  <tr><td>PB7</td><td>UART0 TX, stock debug output <span class="src c">stock code</span></td></tr>
+  <tr><td>PB9</td><td>dock power, high = on <span class="src c">stock code</span> <span class="src m">measured</span></td></tr>
+  <tr><td>PB10, PB11</td><td>USB D−, D+ <span class="src m">measured</span></td></tr>
+  <tr><td>PB17</td><td>OLED D/C; also SWD TCK, which is off <span class="src c">stock code</span></td></tr>
+  <tr><td>PB18</td><td>OLED CS <span class="src c">stock code</span></td></tr>
+  <tr><td>PB19</td><td>buzzer, 4&nbsp;kHz <span class="src m">measured</span></td></tr>
+</table></div>
+<p>The firmware does not set up the other pins.</p>
+
+<h2>How the firmware drives it</h2>
+<ul>
+  <li>A main loop with no sleep. The interrupts: Bluetooth, the encoder timer at 1&nbsp;kHz, the PD timer every 1&nbsp;ms at the
+    lowest priority, and PA9 for a dock over-current. A watchdog of about 1&nbsp;s.</li>
+  <li><strong>USB&nbsp;PD</strong> lives in that 1&nbsp;ms interrupt: a screen frame (up to 17&nbsp;ms) and a PD exchange (up to
+    12&nbsp;ms) from the main loop could miss the source's 24&nbsp;ms deadline. No offer in 620&nbsp;ms means one soft reset
+    and then no PD; two failed steps above 5&nbsp;V leave it at 5&nbsp;V until reset. The station never sends a hard reset:
+    VBUS is its own supply.</li>
+  <li><strong>The dock</strong> runs every 100&nbsp;ms: the staircase above, an over-current drops the power and brings it back
+    after 2&nbsp;s, and an over-current above 5&nbsp;V keeps it at 5&nbsp;V until the iron is lifted.</li>
+  <li><strong>Pairing by the dock</strong>: the station links to the iron standing in its dock and checks that the iron's contacts
+    follow its dock power, switching the dock off for 2–5&nbsp;s if it has to. The iron that passes is remembered; with no
+    iron of its own the station links to none.</li>
+  <li><strong>The link</strong>: the next command line goes 0.25&nbsp;s after the answer; a setpoint turned on the encoder shows
+    in the iron's telemetry 126–351&nbsp;ms later, 202 on average <span class="src m">measured</span>.</li>
+  <li><strong>Settings</strong>: a 28-byte record with a CRC-16 in a DataFlash page, saved 3&nbsp;s after the last change. The
+    stock firmware keeps a text <code>config.TXT</code> on a FAT12 disk in the flash.</li>
+</ul>
+
+<p>The station's interface runs in the browser: the <a href="https://openware-project.github.io/openware-ts1c/emulator/">emulator</a>
+  is this firmware built for WebAssembly, <a href="emulators.html">explained here</a>.</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c on GitHub</a> · MIT licence
+</footer>
+
+</body>
+</html>

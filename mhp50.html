@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MHP50 hot plate inside — OpenWare</title>
+<meta name="description" content="What is inside the Miniware MHP50 mini hot plate and how the OpenWare firmware drives it: block diagram, chips, power, heating, sensors, pin map.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C station</a>
+    <a href="ts1c-iron.html">TS1C iron</a>
+    <a href="mhp50.html">MHP50 plate</a>
+    <a href="emulators.html">Emulators</a>
+  </nav>
+</header>
+
+<main class="doc">
+
+<h1>MHP50 mini hot plate: inside</h1>
+<p class="lead">The MHP50 is a 50 × 50 mm heating plate on a small controller. The plate itself is a replaceable head;
+  the controller takes power from a DC jack or from USB-C with USB&nbsp;PD. This page is what the
+  <a href="https://github.com/openware-project/openware-mhp50">openware-mhp50</a> firmware knows about the hardware it
+  drives.</p>
+
+<p>Nobody on this project has traced the board. Everything below comes from what the stock firmware does, from dumps of
+  the flash, from measurements on the author's plate, and from what others found in the
+  <a href="https://github.com/Ralim/IronOS/issues/1872">IronOS discussion of the MHP50</a>. So read it as how the
+  plate works by the behaviour of its firmware, not as a schematic. Each fact says where it comes from:</p>
+
+<div class="legend">
+  <div><span class="src m">measured</span> checked on the author's plate with this firmware, dumps or a bench supply</div>
+  <div><span class="src c">stock code</span> seen in the disassembled stock firmware (APP V3.02), not confirmed on the hardware</div>
+  <div><span class="src t">IronOS thread</span> found by others in the IronOS discussion, not checked by us</div>
+  <div><span class="src h">guess</span> our explanation, with nothing above to prove it</div>
+</div>
+
+<h3>Photos of the board</h3>
+<p>Miniware has no FCC filing for the MHP50, so there are no lab photos of its insides. The photos that exist are in
+  the first post of the <a href="https://github.com/Ralim/IronOS/issues/1872">IronOS discussion</a> by SimGas: the
+  opened controller and both sides of its board, revision V0.7A. In the same thread danielkurek traced most of the
+  microcontroller's pins.</p>
+
+<h2>Block diagram</h2>
+<div class="diagram"><a href="img/mhp50.svg"><img src="img/mhp50.svg" width="1403" height="816" alt="MHP50 block diagram: power inputs and switches on the left, the CH32F208 microcontroller in the middle, the heater drive, the replaceable head and the interface on the right, each block with its pins"></a></div>
+<p>Pins and buses as the firmware drives them. The heater, its thermocouple, a thermistor and an identification chip
+  all sit in the replaceable head and reach the controller through one connector.</p>
+
+<h2>Microcontroller</h2>
+<p>A WCH <strong>CH32F208WBU6</strong>: a Cortex-M3 with a Bluetooth LE radio on the same chip, in a QFN68 package, with
+  480&nbsp;KB of flash and 64&nbsp;KB of RAM <span class="src c">stock code</span> <span class="src t">IronOS thread</span>.
+  A 32&nbsp;MHz crystal and the PLL run the core at 96&nbsp;MHz; the low-speed crystal is off, and the clock and the
+  radio timer run from the internal RC oscillator <span class="src c">stock code</span>.</p>
+<ul>
+  <li>The watchdog is the hardware one: it starts with every reset and cannot be turned off. Read protection is off
+    and SWD is open <span class="src m">measured</span>.</li>
+  <li>The ADC reference is about 3.0&nbsp;V, not 3.3: the stock firmware counts with 3.3 and reads the input voltage
+    10&nbsp;% high <span class="src m">measured</span>.</li>
+  <li>The first 64&nbsp;KB of flash hold the Miniware loader, which this firmware never touches and installs through.
+    Its image is unique to each chip: 12 bytes at 0x0800FFF0 are the chip's UID mixed in
+    <span class="src m">measured</span>. The OpenWare loader sits at 0x08010000 (8&nbsp;KB), the application after it,
+    the settings in a page of their own that an update does not overwrite.</li>
+</ul>
+
+<h2>Power</h2>
+<p>Two inputs, each with its own switch; only one is ever on.</p>
+<ul>
+  <li><strong>DC jack</strong> 5.5 × 2.5&nbsp;mm: voltage read on PC3, switch on PC6 <span class="src m">measured</span>.</li>
+  <li><strong>USB-C</strong> with USB&nbsp;PD: voltage on PA2, switch on PC7. The contract is negotiated by an
+    <strong>ET7301B</strong>, a FUSB302-compatible PD chip, on a software I²C bus (PB6/PB7) with its interrupt on PB4;
+    the firmware read its device ID 0x81 <span class="src m">measured</span>. That PC6 and PC7 drive P-channel switches
+    is <span class="src c">stock code</span>.</li>
+</ul>
+<p>The firmware compares the two inputs and opens one switch. The stock firmware picks the input once at power-up, so
+  a supply plugged in later goes unnoticed; OpenWare picks again every second outside a run, checked both ways on the
+  bench <span class="src m">measured</span>.</p>
+<p>The DC voltage scale was taken against a bench supply at two points, 24.0&nbsp;V and 12.0&nbsp;V: 7.2954&nbsp;mV per
+  ADC count plus 65&nbsp;mV. The plate now reads 23&nbsp;993&nbsp;mV where the supply shows 23&nbsp;990; the stock
+  firmware showed 26.3&nbsp;V at a real 24.0 <span class="src m">measured</span>. The divider is said to be
+  18&nbsp;kΩ / 2&nbsp;kΩ <span class="src t">IronOS thread</span>.</p>
+<p>Heating needs 8&nbsp;V or more: from the DC jack, or a PD contract of 8&nbsp;V and up; a plain 500&nbsp;mA USB port
+  is not enough, and the plate says so. The power limit from the DC jack is a setting, 90&nbsp;W by default (at 90 the
+  bench supply measures 87.7–89.0&nbsp;W <span class="src m">measured</span>); from USB&nbsp;PD it is the power of the
+  contract, which a setting can cap lower. In the thread, PC1 and PC2 probably charge a 15&nbsp;F supercapacitor that can run the
+  microcontroller with no input at all <span class="src t">IronOS thread</span>; the stock firmware raises PC1 on a power
+  failure and in a crash <span class="src c">stock code</span>.</p>
+
+<h2>Heating</h2>
+<ul>
+  <li>The heater is in the replaceable head. A resistance between 2 and 10&nbsp;Ω counts as a good head; the author's
+    BS50 head reads 4.33–4.43&nbsp;Ω <span class="src m">measured</span>.</li>
+  <li>Power goes through a PWM on <strong>PB1</strong> (TIM3, 100&nbsp;kHz), not all the time but in bursts of
+    0–5000&nbsp;ms with a measurement in between <span class="src c">stock code</span>; the 100&nbsp;kHz was never
+    checked with a scope. The MOSFET driver is a TPS51601A behind a level shifter
+    <span class="src t">IronOS thread</span>.</li>
+  <li>The driver needs two enables: <strong>PB13</strong>, high during a burst, and <strong>PD4</strong>, which the
+    firmware toggles every 10&nbsp;ms. A hung firmware stops toggling it and the heater goes off by itself
+    <span class="src c">stock code</span>; that the driver has no power without the toggling is
+    <span class="src t">IronOS thread</span>.</li>
+  <li>The heater's resistance is measured through an amplifier on <strong>PB0</strong>, at rest before the first burst
+    and after each one: two readings, with PB13 high and low, and their difference. The same resistance tells whether a
+    head is there and in contact <span class="src m">measured</span>.</li>
+  <li>Power is duty × V² / R, and OpenWare takes the duty straight from the power limit; the stock firmware added 4&nbsp;%
+    and a constant to the current, so its limit was not a limit.</li>
+  <li>Iron adapters (SA80, SA115, SA210, SA245) are recognised and measured, but this firmware does not heat them yet.</li>
+</ul>
+
+<h2>Sensors</h2>
+<div class="table-wrap"><table>
+  <tr><th>What</th><th>Pin</th><th>How</th></tr>
+  <tr><td>Plate temperature</td><td>PC5</td><td>The head's thermocouple through an amplifier, about 9&nbsp;mV/°C at the ADC; a linear scale per head type plus the cold junction. The ADC runs out at 338&nbsp;°C (BS50) to 372&nbsp;°C (AL50_1) <span class="src c">stock code</span>. That it is a type K thermocouple with a gain of about 220 is <span class="src h">guess</span></td></tr>
+  <tr><td>Head body, cold junction</td><td>PA3</td><td>A 100&nbsp;kΩ NTC in the head, a 311-point table from −30 to 125&nbsp;°C; 26.8&nbsp;°C at room temperature <span class="src m">measured</span></td></tr>
+  <tr><td>Heater resistance</td><td>PB0</td><td>Current amplifier, see Heating <span class="src m">measured</span></td></tr>
+  <tr><td>Input voltage</td><td>PC3, PA2</td><td>DC jack and USB-C, see Power <span class="src m">measured</span></td></tr>
+  <tr><td>Tilt</td><td>I²C PB10/PB11</td><td>SC7A20 accelerometer; heating stops when the plate tips over 30°, checked by tilting it live <span class="src m">measured</span></td></tr>
+  <tr><td>Fan speed</td><td>PA0</td><td>Tachometer pulses; how many per turn is <span class="src h">guess</span></td></tr>
+  <tr><td>Which head</td><td>PB12, PA3</td><td>Plates by the name in the head's 1-Wire EEPROM (AL50, BS50, AL50_1, BS50_1, CP50), encrypted with a key from the chip's ROM number and checked by CRC32; the author's BS50_1 reads right <span class="src m">measured</span>. Iron adapters by the voltage on PA3</td></tr>
+  <tr><td>Chip temperature</td><td>internal</td><td>For information only, no protection uses it</td></tr>
+</table></div>
+<p>Every ADC channel is the average of 5 samples, with no other filtering.</p>
+
+<h2>Interface and storage</h2>
+<ul>
+  <li><strong>Screen</strong>: an ST7735 colour LCD, 160 × 80, on SPI1 (CS PA4, D/C PD5, reset PD6), backlight PWM on PA8
+    at 20&nbsp;kHz. The author's panel needs its window shifted by x+1, y+26 <span class="src m">measured</span>.</li>
+  <li><strong>Flash</strong>: a W25Q64, 8&nbsp;MB, on the same SPI1 (CS PB14). Two 2&nbsp;MB FAT volumes: at 0x200000 the
+    disk of the Miniware loader, <code>MHP50_DFU</code>; at 0x400000 the plate's own disk with the heating profiles
+    <span class="src m">measured</span>.</li>
+  <li><strong>Buttons</strong>: A on PC8, B on PC9, low when pressed; that is all there is on the case. A held at power-up
+    sends the Miniware loader into its DFU disk mode <span class="src m">measured</span>.</li>
+  <li><strong>Fan</strong> PWM on PA1 (32&nbsp;kHz in the stock firmware), tachometer on PA0; <strong>buzzer</strong> on PB8 at
+    2&nbsp;kHz; an <strong>RGB LED</strong> on PB15 fed a bit stream by SPI2 and DMA <span class="src c">stock code</span>.
+    That the LED is a WS2812 with G-R-B order is <span class="src h">guess</span>.</li>
+  <li><strong>A second 1-Wire chip</strong> on the main board, on PC0, is read and checked by the Miniware loader at every
+    start. Writing it bricks the plate <span class="src c">stock code</span>.</li>
+  <li><strong>USB-C</strong> is the only data port: OpenWare is a serial port (USB 1209:0003) with a text command channel,
+    and in disk mode it lends the profile volume to the computer as a flash drive <span class="src m">measured</span>.
+    SWD comes out on the D+/D− pair of the USB-C side that USB does not use <span class="src t">IronOS thread</span>.</li>
+  <li><strong>Bluetooth</strong>: OpenWare's phone app talks to the plate over the Nordic UART service, the same text
+    commands as over USB. The stock firmware had its own service that could start heating with no confirmation on the
+    plate <span class="src c">stock code</span>.</li>
+</ul>
+
+<h2>Pin map</h2>
+<div class="table-wrap"><table>
+  <tr><th>Pin</th><th>What is on it</th></tr>
+  <tr><td>PA0</td><td>fan tachometer <span class="src c">stock code</span></td></tr>
+  <tr><td>PA1</td><td>fan PWM <span class="src c">stock code</span></td></tr>
+  <tr><td>PA2</td><td>ADC: USB-C input voltage <span class="src m">measured</span></td></tr>
+  <tr><td>PA3</td><td>ADC: head thermistor; iron adapter identification <span class="src m">measured</span></td></tr>
+  <tr><td>PA4</td><td>screen CS <span class="src c">stock code</span></td></tr>
+  <tr><td>PA5, PA6, PA7</td><td>SPI1: screen and flash <span class="src c">stock code</span></td></tr>
+  <tr><td>PA8</td><td>screen backlight PWM <span class="src c">stock code</span></td></tr>
+  <tr><td>PA9, PA10</td><td>unused; an unpopulated LED and the accelerometer interrupt <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PA11, PA12</td><td>USB D−, D+ <span class="src m">measured</span></td></tr>
+  <tr><td>PA13, PA14</td><td>SWDIO, SWCLK <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PB0</td><td>ADC: heater resistance <span class="src m">measured</span></td></tr>
+  <tr><td>PB1</td><td>heater PWM <span class="src c">stock code</span> <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PB4</td><td>USB-C PD chip interrupt <span class="src m">measured</span></td></tr>
+  <tr><td>PB6, PB7</td><td>software I²C to the USB-C PD chip <span class="src m">measured</span></td></tr>
+  <tr><td>PB8</td><td>buzzer <span class="src c">stock code</span></td></tr>
+  <tr><td>PB10, PB11</td><td>software I²C to the accelerometer <span class="src c">stock code</span></td></tr>
+  <tr><td>PB12</td><td>1-Wire EEPROM in the head, read only <span class="src m">measured</span></td></tr>
+  <tr><td>PB13</td><td>heater driver enable <span class="src c">stock code</span> <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PB14</td><td>flash CS <span class="src c">stock code</span></td></tr>
+  <tr><td>PB15</td><td>RGB LED <span class="src c">stock code</span></td></tr>
+  <tr><td>PC0</td><td>1-Wire chip of the Miniware loader; never write it <span class="src c">stock code</span></td></tr>
+  <tr><td>PC1</td><td>raised by the stock firmware on a power failure; supercapacitor <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PC2</td><td>a short pulse in the stock firmware, purpose unknown <span class="src h">guess</span></td></tr>
+  <tr><td>PC3</td><td>ADC: DC input voltage <span class="src m">measured</span></td></tr>
+  <tr><td>PC5</td><td>ADC: plate thermocouple <span class="src m">measured</span></td></tr>
+  <tr><td>PC6, PC7</td><td>input switches: DC, USB-C <span class="src m">measured</span></td></tr>
+  <tr><td>PC8, PC9</td><td>buttons A, B <span class="src m">measured</span></td></tr>
+  <tr><td>PC10</td><td>UART4 TX at 1&nbsp;Mbaud, the stock firmware's debug output; unused here <span class="src c">stock code</span></td></tr>
+  <tr><td>PD4</td><td>heater driver enable, toggled every 10&nbsp;ms <span class="src c">stock code</span> <span class="src t">IronOS thread</span></td></tr>
+  <tr><td>PD5, PD6</td><td>screen D/C, reset <span class="src c">stock code</span></td></tr>
+</table></div>
+
+<h2>How the firmware drives it</h2>
+<ul>
+  <li><strong>The regulator holds the heating rate, not the temperature</strong>: once a period (1500&nbsp;ms for the BS50_1;
+    the stock firmware used 3000&nbsp;ms for BS50 and AL50, 500&nbsp;ms for the CP50 pot) a PID on the rate decides how
+    many milliseconds to heat in it. The bursts run at 100&nbsp;kHz with a resistance measurement between them. On the
+    author's BS50_1 it holds 60&nbsp;°C and 100&nbsp;°C with 2–3&nbsp;°C of overshoot <span class="src m">measured</span>.</li>
+  <li><strong>Rates</strong>: heater PWM 100&nbsp;kHz, fan 32&nbsp;kHz, backlight 20&nbsp;kHz, buzzer 2&nbsp;kHz; a 1&nbsp;ms system
+    tick, buttons every 15&nbsp;ms (700&nbsp;ms is a long press), the driver enable every 10&nbsp;ms, USB&nbsp;PD in a
+    1&nbsp;kHz interrupt at the lowest priority.</li>
+  <li><strong>Heating profiles</strong> are G-code files on the plate's disk, up to sixteen: steps with a target, a time, a
+    tolerance and a settle time, plus the fan, the LED and the buzzer. A heating step does not end until the plate has
+    held the target inside the tolerance; a step that misses it by its planned time plus a margin stops the run.</li>
+  <li><strong>Protections</strong>, each stopping the heater and naming itself on the screen: no plate or a lost
+    thermocouple (resistance outside 2–7&nbsp;Ω, or the thermocouple ADC at its end), a tilt over 30°, the head body over
+    80&nbsp;°C, the input below 8&nbsp;V or a lost PD contract, a silent tilt sensor, a head pulled out or swapped while
+    heating. A hung firmware is reset by the watchdog, and the heater is already off with PD4.</li>
+  <li>What the stock firmware does badly and this one does not repeat: reflow phases with no timeouts, a phase ending on
+    a single reading, no limit on the plate temperature, a stopped fan that does not stop the heater, an edit of the
+    setpoint that turns the heater off for 4–5 seconds, and the input picked once per boot.</li>
+</ul>
+
+<h2>The screen</h2>
+<div class="screens-row">
+  <img src="img/mhp50-run.png" width="640" height="320" alt="A reflow profile running: 215 °C, the plan dotted and the measurement over it">
+  <img src="img/mhp50-list.png" width="640" height="320" alt="The home list: heating by hand and the profiles on the disk">
+</div>
+<p>Drawn by the firmware's own drawing code on a computer, so they are what the glass shows. The whole interface runs
+  in the <a href="https://openware-project.github.io/openware-mhp50/emulator/">emulator</a>; how it is built is on
+  <a href="emulators.html">its own page</a>.</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project/openware-mhp50">openware-mhp50 on GitHub</a> · MIT licence
+</footer>
+
+</body>
+</html>

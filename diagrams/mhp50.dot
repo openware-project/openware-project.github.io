@@ -1,0 +1,63 @@
+// MHP50 block diagram: pins and buses as the firmware drives them. `make diagrams` renders img/mhp50.svg.
+// Pins sit inside the blocks, not on the edges: edge labels make Graphviz tangle the lines.
+digraph mhp50 {
+  graph [rankdir=LR, bgcolor="transparent", fontname="Menlo", fontsize=12, fontcolor="#8a96a8",
+         nodesep=0.18, ranksep=0.55, pad=0.2, splines=ortho, newrank=true];
+  node  [shape=box, style="rounded,filled", fillcolor="#1a2230", color="#3a4a60", fontname="Menlo",
+         fontsize=11, fontcolor="#d8dee9", margin="0.14,0.07", width=2.1];
+  edge  [color="#5b6b82", arrowsize=0.6, dir=none];
+
+  subgraph cluster_power {
+    label="Power"; color="#263040"; style="rounded,dashed";
+    dc    [label="DC jack 5.5 × 2.5\nsense ADC PC3"];
+    usbc  [label="USB-C\nsense ADC PA2\ndata PA11/PA12"];
+    pd    [label="ET7301B USB PD\nI²C PB6/PB7, INT PB4"];
+    swdc  [label="DC input switch\nPC6"];
+    swusb [label="USB-C input switch\nPC7"];
+    rail  [label="heater supply"];
+    logic [label="3.3 V logic supply"];
+  }
+
+  mcu [label="CH32F208WBU6\nCortex-M3, 96 MHz\nBluetooth LE inside", fillcolor="#2a1d10", color="#ff8a2a",
+       fontcolor="#ffffff", fontsize=12, height=1.2];
+
+  subgraph cluster_heat {
+    label="Heater drive and sensing"; color="#263040"; style="rounded,dashed";
+    drv   [label="heater driver\nPWM PB1\nenable PB13, PD4"];
+    ramp  [label="current amplifier\nADC PB0"];
+    tcamp [label="thermocouple amp\nADC PC5"];
+  }
+
+  subgraph cluster_head {
+    label="Replaceable head"; color="#ff8a2a"; style="rounded,dashed"; fontcolor="#ff8a2a";
+    heater [label="heater\n≈ 4.4 Ω on BS50"];
+    tc     [label="thermocouple"];
+    ntc    [label="NTC 100 kΩ\nADC PA3"];
+    eeprom [label="1-Wire EEPROM\nPB12"];
+  }
+
+  subgraph cluster_ui {
+    label="Interface and storage"; color="#263040"; style="rounded,dashed";
+    lcd   [label="ST7735 LCD 160 × 80\nSPI1, CS PA4\nbacklight PWM PA8"];
+    flash [label="W25Q64 8 MB flash\nSPI1, CS PB14"];
+    btn   [label="buttons A, B\nPC8, PC9"];
+    fan   [label="fan\nPWM PA1, tacho PA0"];
+    led   [label="RGB LED\nSPI2 + DMA, PB15"];
+    buzz  [label="buzzer\nPWM PB8"];
+    accel [label="SC7A20 accelerometer\nI²C PB10/PB11"];
+    auth  [label="1-Wire chip of the\nMiniware loader, PC0"];
+  }
+
+  // Power path
+  dc -> swdc; usbc -> swusb; usbc -> pd;
+  swdc -> rail; swusb -> rail; rail -> logic; logic -> mcu;
+  rail -> drv [color="#ff8a2a", penwidth=1.6, constraint=false];
+
+  // Control and sense lines
+  pd -> mcu; swdc -> mcu; swusb -> mcu; usbc -> mcu;
+  mcu -> drv; mcu -> ramp; mcu -> tcamp;
+  drv -> heater [color="#ff8a2a", penwidth=1.6];
+  ramp -> heater; tcamp -> tc;
+  mcu -> ntc; mcu -> eeprom;
+  mcu -> lcd; mcu -> flash; mcu -> btn; mcu -> fan; mcu -> led; mcu -> buzz; mcu -> accel; mcu -> auth;
+}
