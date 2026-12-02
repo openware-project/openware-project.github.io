@@ -20,7 +20,9 @@
 - Описание и сайт организации — `gh api -X PATCH orgs/openware-project -f description=... -f blog=...` (токен `gh`
   владельца, роль admin).
 - Ссылки на приложения и эмуляторы прошивок: `openware-ts1c/` и `openware-ts1c/emulator/`, `openware-mhp50/app/` и
-  `openware-mhp50/emulator/`. Корень `openware-mhp50/` отвечает 404 (Pages из `main:/docs`, `index.html` там нет).
+  `openware-mhp50/emulator/`. Корень `openware-mhp50/` отвечает 404 (Pages из `main:/docs`, `index.html` там нет); в
+  `mhp50_fw` коммит b45c356 (`docs/index.html`) переадресует его на `https://openware-project.github.io/#mhp50`, пока
+  не запушен. Якорь `#mhp50` поэтому не переименовывать.
 
 ## Соглашения
 
