@@ -15,7 +15,9 @@
   новый кандидат — новая задача с этой меткой (заголовок «<устройство> — <что это>») и строка `<li data-issue="N">`
   (N — номер задачи) в списке `#poll` в `index.html`, который виден без API; убрать кандидата — удалить его строку:
   закрытая задача со страницы сама не уходит
-- `diagrams/*.dot` → `img/*.svg` — блок-схемы, Graphviz (`make diagrams`); выводы — внутри блоков, не на рёбрах
+- `diagrams/*.py` → `img/*.svg` — блок-схемы, кит скилла illustration (`~/.claude/skills/illustration`, тема night);
+  `make diagrams` пишет превью и отчёт линтера в `build/diagrams/`, а в `img/` — копию с текстом в контурах (шрифт
+  внутри `<img>` не грузится); схемы TS1C — ещё `diagrams/*.dot` (Graphviz)
 - `img/ts1c-station-0*.jpg`, `img/ts1c-iron-0*.jpg` — внутренние фото из заявок FCC (2ATIFTS1C-S, 2ATIFTS1C-P); у
   MHP50 заявки FCC нет, фото — ссылкой на IronOS #1872
 - `img/logo.svg` — копия `docs/logo.svg` из `/Users/vvzvlad/Data/Projects/mhp50_fw`
