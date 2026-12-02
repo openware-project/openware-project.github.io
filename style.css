@@ -297,6 +297,21 @@ footer {
 .doc td:first-child { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
 
+/* A long reply with no spaces breaks anywhere rather than widen its table. */
+.doc td code.wrap { overflow-wrap: anywhere; }
+
+/* Command examples: raw lines, scrolled sideways rather than wrapped. */
+.doc pre {
+  margin: 12px 0 20px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+}
+
 .doc figure { margin: 20px 0; }
 .doc figure img { display: block; max-width: 100%; height: auto; border-radius: 10px; }
 .doc figcaption { margin-top: 8px; color: var(--dim); font-size: 14px; }

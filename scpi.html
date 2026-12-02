@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text commands (SCPI) — OpenWare</title>
+<meta name="description" content="The text commands of the OpenWare firmware for the Miniware TS1C station and iron and the MHP50 plate: how a line is written and answered, the errors, and every command.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C station</a>
+    <a href="ts1c-iron.html">TS1C iron</a>
+    <a href="mhp50.html">MHP50 plate</a>
+    <a href="emulators.html">Emulators</a>
+    <a href="scpi.html">Commands</a>
+  </nav>
+</header>
+
+<main class="doc">
+
+<h1>Text commands (SCPI)</h1>
+<p class="lead">Both firmwares are driven by lines of text in the form of SCPI, the command language of lab instruments:
+  <code>*IDN?</code>, <code>MEAS?</code>, <code>TEMP 300</code>. The TS1C station and iron and the MHP50 plate take them
+  over a USB serial port, the iron and the plate over Bluetooth as well. The phone apps and the computer tools
+  (<code>tools/ts1c.py</code>, <code>tools/mhp50.py</code>) send the same lines, and so can anyone with a serial
+  terminal: what the buttons do, a line does, and so do things the buttons cannot, such as reading the log or flashing
+  the firmware.</p>
+<p>The two firmwares use the same verbs, but each has a parser of its own, and they differ in a few rules, listed
+  below. The tables in the firmware repositories are the contract:
+  <a href="https://github.com/openware-project/openware-ts1c/blob/main/docs/development.md">docs/development.md</a> for
+  the TS1C, <a href="https://github.com/openware-project/openware-mhp50/blob/main/fw/app/scpi.h">fw/app/scpi.h</a> for
+  the MHP50.</p>
+
+<h2>Connecting</h2>
+<div class="table-wrap"><table>
+  <tr><th>Device</th><th>USB serial port</th><th>Bluetooth</th></tr>
+  <tr><td>TS1C station</td><td>1209:0001</td><td>none: the station is a Bluetooth central to its own iron only</td></tr>
+  <tr><td>TS1C iron</td><td>1209:0002</td><td>Nordic UART Service, name <code>TS1C-XXXXXXXX</code>, no pairing, one link at a time</td></tr>
+  <tr><td>MHP50 plate</td><td>1209:0003</td><td>Nordic UART Service, name <code>MHP50-XXXXXXXX</code>, from the first four bytes of the chip's UID</td></tr>
+</table></div>
+<ul>
+  <li>The USB port is a CDC ACM serial port: <code>/dev/ttyACM*</code> on Linux, <code>/dev/cu.usbmodem*</code> on macOS,
+    a COM port on Windows. The baud rate and the other port settings mean nothing, so any terminal settings do. The
+    loaders answer on the same port, the applications' commands aside.</li>
+  <li>Over Bluetooth the commands are written to the characteristic <code>6e400002-…</code> (write, with or without
+    response) of the service <code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code>, and the replies come as notifications of
+    <code>6e400003-…</code>, in chunks of the ATT MTU less 3 bytes. The loaders have no Bluetooth.</li>
+  <li>A new session starts empty, with no half-read line and no errors: on the TS1C when DTR rises or a Bluetooth link
+    opens, on the MHP50 when the port is reconnected, the bus is reset or a link is lost.</li>
+  <li>The station is no bridge to its iron. Over its USB port it answers its own commands, and it gives the iron's
+    readings it last polled itself: <code>:IRON:MEAS?</code>, <code>:IRON:PD?</code>, <code>:IRON:IDN?</code>.</li>
+</ul>
+
+<h2>Lines and replies</h2>
+<ul>
+  <li>A line ends at LF; a CR before it is dropped. A line is at most 256 bytes (on the MHP50 not counting a block); a
+    longer one is dropped whole with error −363.</li>
+  <li>A line holds one command or several separated by <code>;</code>, run left to right. Every command has its full
+    header, and the leading <code>:</code> may be left out. An error does not stop the line: the next command runs.</li>
+  <li>Headers are case-insensitive. A query ends with <code>?</code>.</li>
+  <li>Parameters follow one space and are separated by commas: a number; a boolean <code>ON</code>, <code>OFF</code>,
+    <code>1</code> or <code>0</code>; a word from the command's own list; or an IEEE 488.2 definite block
+    <code>#&lt;digits&gt;&lt;length&gt;&lt;bytes&gt;</code>, whose bytes may hold anything, <code>;</code> and LF too.</li>
+  <li>The replies of a line's queries come back as one line, joined by <code>;</code> and ended by LF. A command without
+    <code>?</code> replies nothing; what went wrong goes to the error queue.</li>
+  <li>A reply of several values is a list of <code>NAME=value</code> pairs, so either side can add fields without
+    breaking the other. Booleans come back as <code>ON</code> or <code>OFF</code>, raw words as <code>0x</code> and 8 hex
+    digits, bytes as a definite block.</li>
+  <li>Replies come in the order of the commands: a command runs only once the reply before it has gone. On the MHP50 a
+    screen a command has changed is drawn before the next command reads it.</li>
+  <li>Nothing comes unasked: no events and no service requests. The log, too, is read by a query.</li>
+</ul>
+
+<h3>Where the two firmwares differ</h3>
+<div class="table-wrap"><table>
+  <tr><th></th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>Headers</td><td>The short forms only: <code>SYST:ERR?</code> works, <code>SYSTem:ERRor?</code> is −113</td><td>Short and long forms, <code>SYST:ERR?</code> or <code>SYSTem:ERRor?</code></td></tr>
+  <tr><td>Numbers</td><td>Integers, decimal or <code>0x</code> hex; no fractions</td><td>Decimal, signed, with a fraction; addresses decimal only (0x08012000 is 134291456); text in double quotes</td></tr>
+  <tr><td>A failed query</td><td>A line in which no query ran gets no reply at all, so hosts end their lines with <code>;:SYST:ERR?</code></td><td>Its place in the reply stays empty; the <code>;</code> around it still come</td></tr>
+  <tr><td>A missing number</td><td>—</td><td><code>9.91E37</code>, as in SCPI</td></tr>
+  <tr><td>A full error queue</td><td>The new error is dropped</td><td>The newest entry becomes −350</td></tr>
+  <tr><td><code>SYST:RES</code></td><td>Resets once the line's replies are out</td><td>Resets at once; a reply not sent yet is lost</td></tr>
+</table></div>
+
+<h2>Errors</h2>
+<p><code>SYST:ERR?</code> reads the error queue, oldest first, one error per answer, and gives <code>0,"No error"</code>
+  when it is empty. The queue holds 8 errors; the MHP50 keeps one for USB and one for Bluetooth. Errors also go to the
+  device's log.</p>
+<div class="table-wrap"><table>
+  <tr><th>Code</th><th>Text</th><th>When</th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>−100</td><td><code>Command error</code></td><td>A command not understood</td><td>—</td><td>yes</td></tr>
+  <tr><td>−102</td><td><code>Syntax error</code></td><td>Garbage in the line</td><td>—</td><td>yes</td></tr>
+  <tr><td>−108</td><td><code>Parameter not allowed</code></td><td>A parameter too many</td><td>—</td><td>yes</td></tr>
+  <tr><td>−109</td><td><code>Missing parameter</code></td><td>A required parameter is absent</td><td>yes</td><td>yes</td></tr>
+  <tr><td>−113</td><td><code>Undefined header</code></td><td>No such command; on the TS1C also a long form, or an application's command sent to the loader</td><td>yes</td><td>yes</td></tr>
+  <tr><td>−160</td><td><code>Block data error</code></td><td>A broken block</td><td>—</td><td>yes</td></tr>
+  <tr><td>−200</td><td><code>A run is going</code>, <code>USB disk mode is on</code></td><td>A start, a disk write or a setting during a run; any work on the disk while it is given to the computer</td><td>—</td><td>yes</td></tr>
+  <tr><td>−221</td><td>TS1C: <code>Settings conflict</code>; MHP50: the words on the screen</td><td>A valid command the device cannot do now: <code>HEAT ON</code> on a station with no iron linked; a start the plate refuses, such as <code>Put a plate on to start</code> or <code>No plate contact</code></td><td>yes</td><td>yes</td></tr>
+  <tr><td>−222</td><td><code>Data out of range</code></td><td>A value out of range; on the TS1C also not a number, boolean or listed word where one is wanted</td><td>yes</td><td>yes</td></tr>
+  <tr><td>−224</td><td><code>Illegal parameter value</code></td><td>A word not in the list</td><td>—</td><td>yes</td></tr>
+  <tr><td>−250</td><td><code>Mass storage error</code></td><td>The disk did not mount, or the file system failed</td><td>—</td><td>yes</td></tr>
+  <tr><td>−256, −257</td><td><code>File name not found</code>, <code>File name error</code></td><td>No such file, a bad name</td><td>—</td><td>yes</td></tr>
+  <tr><td>−311</td><td><code>Memory error</code></td><td>The flash did not take an erase or a write, or read back otherwise</td><td>yes</td><td>yes</td></tr>
+  <tr><td>−350</td><td><code>Queue overflow</code></td><td>The error queue was full</td><td>—</td><td>yes</td></tr>
+  <tr><td>−363</td><td><code>Input buffer overrun</code></td><td>A line longer than 256 bytes</td><td>yes</td><td>yes</td></tr>
+</table></div>
+<p>Of the IEEE 488.2 common commands there is only <code>*IDN?</code>: no <code>*RST</code>, <code>*CLS</code>,
+  <code>*OPC?</code>, status registers or service request.</p>
+
+<h3>Examples</h3>
+<p>Lines as the bench devices answered them; <code>&gt;</code> is the computer, <code>&lt;</code> the device. The
+  plate's reply is one line, wrapped here.</p>
+<pre>
+&gt; *IDN?;:TEMP?;:SETT?                                            TS1C iron
+&lt; OpenWare,TS1C-IRON,84C2E444E8E1,v0.7.0-2-g9281be2-dirty;0;PREHEAT=250,OFF=2400,BOOST=400
+&gt; :FOO?
+                                          (no reply: the line's only query failed)
+&gt; :TEMP?;:FOO?;:SETT:BOOST 500;:SYST:ERR?;:SYST:ERR?;:SYST:ERR?
+&lt; 0;-113,"Undefined header";-222,"Data out of range";0,"No error"
+
+&gt; MEAS?                                                          MHP50 plate
+&lt; RUN=HEAT,MODULE=BS50_1,TEMP=100.1,SETPOINT=100.0,POWER=23,POWER_MAX=90,INPUT=DC,VIN=24066,FILE="",
+  STEP=0,STEPS=0,ELAPSED=83,TITLE="Manual heating",MSG="At temperature",MSG_RIGHT="for 1 min",BLOCK=""
+</pre>
+
+<h2>Commands both firmwares have</h2>
+<p>Written here in the TS1C's short form; the MHP50 takes the long form too (<code>SYSTem:ERRor?</code>). The last
+  column says whether the loader answers it as well.</p>
+<div class="table-wrap"><table>
+  <tr><th>Command</th><th>Reply or effect</th><th>Loader</th></tr>
+  <tr><td><code>*IDN?</code></td><td><code class="wrap">OpenWare,&lt;device&gt;,&lt;serial&gt;,&lt;version&gt;</code>: <code>TS1C-STATION</code> or <code>TS1C-IRON</code> with the Bluetooth MAC and the version; <code>MHP50</code> with the chip's UID (24 hex digits) and the build id (8). A loader adds <code>-LOADER</code> to the device</td><td>yes</td></tr>
+  <tr><td><code>SYST:ERR?</code></td><td>The oldest error, <code>&lt;code&gt;,"&lt;text&gt;"</code></td><td>yes</td></tr>
+  <tr><td><code>SYST:INFO?</code></td><td><code class="wrap">MODE=APP|LOADER,IMAGE_ID=…,RESET=…</code>: which image runs, the id of the application in flash, what reset the chip (power, pin, software, watchdog…)</td><td>yes</td></tr>
+  <tr><td><code>SYST:RES [LOAD]</code></td><td>Reset; with <code>LOAD</code>, stay in the loader</td><td>yes</td></tr>
+  <tr><td><code>SYST:FAUL?</code></td><td>The record of the application's last crash, kept over the reset: <code>IMAGE_ID</code>, <code>IPSR</code>, <code>SP</code>, <code>R0</code>–<code>R3</code>, <code>R12</code>, <code>LR</code>, <code>PC</code>, <code>XPSR</code>; empty if there is none</td><td>yes</td></tr>
+  <tr><td><code>SYST:FAUL:CLE</code></td><td>Forget the crash record</td><td>yes</td></tr>
+  <tr><td><code>LOG?</code></td><td>A block of the log's whole lines since the last <code>LOG?</code></td><td>yes</td></tr>
+  <tr><td><code>LOG:ALL?</code></td><td>A block of the whole log ring</td><td>yes</td></tr>
+  <tr><td><code>MEM:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>A block of bytes from the chip's memory map: flash, RAM, the UID; on the TS1C at most 1024 bytes</td><td>yes</td></tr>
+  <tr><td><code>FLAS:ERAS &lt;addr&gt;</code></td><td>Erase a flash page of the other image: the loader erases the application's, the application the loader's. Pages are 512 bytes on the TS1C, 256 on the MHP50. The Miniware bootloader is never in reach</td><td>yes</td></tr>
+  <tr><td><code>FLAS:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>Write erased flash in the same window and compare it by reading back</td><td>yes</td></tr>
+  <tr><td><code>SYST:KEY</code></td><td>A button press, held for a time if given: <code>A|B[,&lt;ms&gt;]</code> on the station and the plate, <code>BTN[,&lt;ms&gt;|DOWN|UP]</code> on the iron. On the plate 30–10000&nbsp;ms, 100 by default; over 700&nbsp;ms is a long press</td><td>—</td></tr>
+  <tr><td><code>SYST:CRAS</code></td><td>Crash the application on purpose with an undefined instruction: the crash is recorded and the chip resets into the loader. No reply: the port goes with the chip</td><td>—</td></tr>
+  <tr><td><code>SYST:HANG</code></td><td>Hang it: interrupts off, then the watchdog resets the chip into the loader (on the TS1C, if a computer is on the port within 5&nbsp;s, else the application starts again). The plate turns its heater off first</td><td>—</td></tr>
+</table></div>
+<p>The flash windows: the TS1C loader writes 0x6000–0x3EFFF, its application 0x4000–0x5FFF; the MHP50 loader writes
+  0x08012000–0x08052FFF, its application 0x08010000–0x08011FFF. On the TS1C, <code>SYST:CRAS</code> and
+  <code>SYST:HANG</code> come with the release after v0.7.0.</p>
+
+<h2>TS1C station</h2>
+<p>Over USB, besides the commands above. Units are in the field names: <code>_MV</code> mV, <code>_MA</code> mA,
+  <code>_DC</code> 0.1&nbsp;°C, <code>_DS</code> 0.1&nbsp;s, <code>_DW</code> 0.1&nbsp;W, <code>_US</code> µs,
+  <code>_C</code> °C; commands take whole degrees and seconds.</p>
+<div class="table-wrap"><table>
+  <tr><th>Command</th><th>Reply or effect</th></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td>Heat on at Work Temp or off, as a short press of A at home. <code>ON</code> with no iron linked, or against the No-PD Heat rule, is −221</td></tr>
+  <tr><td><code>:SETT?</code></td><td>Every setting: <code class="wrap">WORK=300,BOOST=400,PREHEAT=250,IDLETIME=600,IDLETEMP=150,SLEEPTIME=1800,UNIT=C,STEP=1,LIGHT=5,SCREEN=2,NOPD=OFF,BEEPSTART=ON,BEEPREADY=ON,BEEPLOW=ON</code> (the defaults)</td></tr>
+  <tr><td><code>:SETT:&lt;NAME&gt; &lt;value&gt;</code>, <code>:SETT:&lt;NAME&gt;?</code></td><td>One setting, as an edit in the menu: saved 3&nbsp;s later, sent to the iron, the screen redrawn. It does not wake the station</td></tr>
+  <tr><td><code>:SETT:RES</code></td><td>The Reset item: the defaults, the paired iron forgotten</td></tr>
+  <tr><td><code>:DISP:DATA?</code></td><td>The frame last drawn, as a block: a 1-bit BMP of 128×64, 1086 bytes, lit pixels white; also while the station sleeps</td></tr>
+  <tr><td><code>:PD?</code></td><td>The station's own USB PD: the fields of the iron's <code>:PD?</code>, plus <code>BUDGET_MA</code> (the dock's budget), <code>HV_BLOCK</code> (5&nbsp;V only allowed), <code>TRANSITION</code> (a voltage change under way)</td></tr>
+  <tr><td><code>:IRON?</code></td><td><code class="wrap">ADDR=&lt;12 hex&gt;,LINKED=ON|OFF,LINK=ON|OFF</code>: the paired iron (zeros without one), whether it is linked, whether the station holds the link</td></tr>
+  <tr><td><code>:IRON:LINK ON|OFF</code></td><td>Release the paired iron for a phone, or take it back, as three presses of B; <code>OFF</code> without a paired iron is −221</td></tr>
+  <tr><td><code>:IRON:MEAS?</code>, <code>:IRON:PD?</code>, <code>:IRON:IDN?</code></td><td>The iron's last <code>:MEAS?</code>, <code>:PD?</code> and <code>*IDN?</code> replies, in the iron's form; −221 while not linked or before the first reading</td></tr>
+  <tr><td><code>:SYST:ENC &lt;n&gt;</code></td><td>n encoder steps, −32768 to 32767, positive clockwise</td></tr>
+  <tr><td><code>:SYST:DOCK OUT|IN|AUTO</code></td><td>Force the dock sensor out or in, or give it back</td></tr>
+  <tr><td><code>:MEM:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>Write RAM or the peripheral registers, not the flash controller; the application only. The iron has it too</td></tr>
+</table></div>
+<div class="table-wrap"><table>
+  <tr><th>Setting</th><th>Values</th></tr>
+  <tr><td><code>WORK</code>, <code>BOOST</code>, <code>PREHEAT</code>, <code>IDLETEMP</code></td><td>100–400&nbsp;°C, whatever the unit shown. <code>PREHEAT</code> above <code>WORK</code> is −222; <code>WORK</code> below <code>PREHEAT</code> pulls <code>PREHEAT</code> down with it</td></tr>
+  <tr><td><code>IDLETIME</code>, <code>SLEEPTIME</code></td><td>30–2400&nbsp;s, a multiple of 30: the time in the dock to Idle Temp and to sleep</td></tr>
+  <tr><td><code>UNIT</code></td><td><code>C</code> or <code>F</code></td></tr>
+  <tr><td><code>STEP</code></td><td>1–25, the encoder step</td></tr>
+  <tr><td><code>LIGHT</code></td><td>1–10, the contrast</td></tr>
+  <tr><td><code>SCREEN</code></td><td>0–6: Classic, Budget, Power flow, Dial, Graph, Sources, Trend</td></tr>
+  <tr><td><code>NOPD</code>, <code>BEEPSTART</code>, <code>BEEPREADY</code>, <code>BEEPLOW</code></td><td><code>ON</code> or <code>OFF</code></td></tr>
+</table></div>
+
+<h2>TS1C iron</h2>
+<p>One table for USB and Bluetooth, besides the commands both firmwares have. Heat started over Bluetooth stops when
+  the link is lost, heat started over USB does not; boost and a button held by <code>:SYST:KEY</code> over Bluetooth are
+  let go at the link's loss too.</p>
+<div class="table-wrap"><table>
+  <tr><th>Command</th><th>Reply or effect</th></tr>
+  <tr><td><code>:MEAS?</code></td><td>The telemetry, 29 fields: <code>UPTIME_DS, VIN_MV, DOCK_MV, VBUS_MV, VBAT_MV, IBUS_MA, IBAT_MA, SC_OK, TIP_DC, TIP_UV, HANDLE_DC, SUPERCAP_DC, CHIP_DC, BC_LVL, CHARGE_STATE, VINREG_MV, IBUS_LIM_MA, HEAT_MODE, REG_SRC, SETPOINT_C, REG_SP_C, PULSE_US, DUTY_PERMILLE, POWER_DW, TIP_MOHM, IMAGE_ID, SWITCHES, PD_HV, VERSION</code></td></tr>
+  <tr><td><code>:PD?</code></td><td>USB PD: <code>STATE, CC, BC_LVL, REV, PDO_COUNT, PDO1</code>…<code>PDO7</code> (hex), <code>REQ_MV, REQ_MA, CONTRACT_MV, CONTRACT_MA, LONGEST_US</code></td></tr>
+  <tr><td><code>:TEMP &lt;°C&gt;</code>, <code>:TEMP?</code></td><td>Heat at that setpoint, 0–400&nbsp;°C, starting or changing in place; 0 is off. The query gives the setpoint held now, 0 unless heating</td></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td><code>ON</code>: as one short press of the handle's button with the heat off, at the last setpoint (−221 without one since the reset). <code>OFF</code>: any heat off</td></tr>
+  <tr><td><code>:HEAT:REST ON|OFF</code></td><td>Rest or work, as the short press toggles them; −221 unless heating out of the dock with no USB-C source above 5&nbsp;V</td></tr>
+  <tr><td><code>:HEAT:BOOST ON|OFF</code></td><td>As if the button were held: the boost setpoint while <code>ON</code></td></tr>
+  <tr><td><code>:SETT?</code></td><td><code>PREHEAT=…,OFF=…,BOOST=…</code>; there are no queries of single settings</td></tr>
+  <tr><td><code>:SETT:PREHEAT</code>, <code>:SETT:BOOST</code></td><td>10–400&nbsp;°C: the setpoint in the dock, the boost setpoint; kept in RAM</td></tr>
+  <tr><td><code>:SETT:OFF</code></td><td>0–65535&nbsp;s, the shutdown time; 0 is never</td></tr>
+  <tr><td><code class="wrap">:DOCK &lt;in&gt;,&lt;mV&gt;,&lt;mA&gt;,&lt;sleep&gt;</code>, <code>:DOCK?</code></td><td>The station's word to its iron: in the dock, the station's PD contract, the dock's budget, the station asleep</td></tr>
+  <tr><td><code class="wrap">:HEAT:MODE OFF|RTIP|OTG|PULSE|REG,&lt;1..400&gt;</code></td><td>The heating steps one by one, for debugging; <code>PULSE</code> outside <code>OTG</code> is −221</td></tr>
+</table></div>
+
+<h2>MHP50 plate</h2>
+<p>Over USB and Bluetooth, besides the commands both firmwares have.</p>
+<div class="table-wrap"><table>
+  <tr><th>Command</th><th>Reply or effect</th></tr>
+  <tr><td><code>MEASure?</code></td><td>What the plate is doing now, the words on the glass among it: <code>RUN, MODULE, TEMP, SETPOINT, POWER, POWER_MAX, INPUT, VIN, FILE, STEP, STEPS, ELAPSED, TITLE, MSG, MSG_RIGHT, BLOCK</code></td></tr>
+  <tr><td><code>TEMPerature &lt;°C&gt;</code>, <code>TEMPerature?</code></td><td>The setpoint of manual heating, whole degrees from 50 to the head's limit</td></tr>
+  <tr><td><code>HEAT ON|OFF</code>, <code>HEAT?</code></td><td>Start manual heating, or stop any run, as a long press on the right</td></tr>
+  <tr><td><code>PROGram:RUN "&lt;file&gt;"</code></td><td>Run a profile from the plate's disk</td></tr>
+  <tr><td><code>SETTings?</code></td><td>Every setting: <code>BACKLIGHT, BEEP, DC_POWER, PD_POWER, TIP_OFFSET, TILT, PRESET_1</code>…<code>PRESET_4</code></td></tr>
+  <tr><td><code>SETTings:&lt;NAME&gt; &lt;value&gt;</code>, <code>SETTings:&lt;NAME&gt;?</code></td><td>One setting, in the same units; applied at once and saved</td></tr>
+  <tr><td><code>PD?</code></td><td>The USB PD contract and the source's offers: <code>CONTRACT_MV, CONTRACT_MA, PDO_COUNT, PDO1</code>… (raw, <code>0x</code> and 8 hex digits)</td></tr>
+  <tr><td><code>MMEMory:CATalog?</code></td><td><code>&lt;used&gt;,&lt;free&gt;</code> and a <code>"&lt;name&gt;,,&lt;size&gt;"</code> per file on the plate's disk</td></tr>
+  <tr><td><code>MMEMory:DATA? "&lt;file&gt;"</code></td><td>The whole file as a block, even <code>RUNLOG.TXT</code> of 512&nbsp;KiB: it goes out in pieces</td></tr>
+  <tr><td><code>MMEMory:DATA "&lt;file&gt;",&lt;block&gt;</code></td><td>Write a file of up to 4096 bytes, its name 1–64 bytes, over one of the same name</td></tr>
+  <tr><td><code>MMEMory:DELete "&lt;file&gt;"</code></td><td>Delete a file</td></tr>
+  <tr><td><code>MMEMory:INITialize</code></td><td>Make the disk an empty stock one again; every file is lost</td></tr>
+  <tr><td><code>SPI:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>Raw bytes of the external 8&nbsp;MiB flash</td></tr>
+</table></div>
+
+<h2>Where it departs from SCPI-1999</h2>
+<ul>
+  <li>Of IEEE 488.2 there is only <code>*IDN?</code>: no status registers, <code>*CLS</code>, <code>*RST</code>,
+    <code>*OPC?</code> or service requests.</li>
+  <li>A reply of several values is a list of <code>NAME=value</code> pairs, not a bare list of values, so fields can be
+    added and moved without breaking a client.</li>
+  <li>Only definite blocks; no indefinite ones.</li>
+  <li>On the TS1C: short headers only, no optional nodes and no numeric suffixes; integers only, decimal or
+    <code>0x</code> hex, with no units, <code>MIN</code>, <code>MAX</code> or <code>DEF</code>; a full error queue drops
+    the new error instead of reporting −350.</li>
+  <li>On the MHP50: the text of error −221 is the words on the plate's screen, so a client shows a refused start as the
+    glass does; each transport has an error queue of its own.</li>
+  <li>Commands of their own: the button, encoder and dock sensor driven from a line (<code>SYST:KEY</code>,
+    <code>SYST:ENC</code>, <code>SYST:DOCK</code>), the station's dock word to its iron (<code>:DOCK</code>), and the
+    crash and hang on purpose (<code>SYST:CRAS</code>, <code>SYST:HANG</code>) to check the crash record and the
+    watchdog on a live device.</li>
+</ul>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT licence
+</footer>
+
+</body>
+</html>
