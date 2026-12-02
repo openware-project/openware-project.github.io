@@ -319,7 +319,7 @@ footer {
 .diagram img { display: block; margin: 0 auto; max-width: 100%; min-width: 1100px; height: auto; }
 
 .screens-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.screens-row img { image-rendering: pixelated; border: 8px solid #000; }
+.screens-row img { display: block; width: 100%; min-width: 0; height: auto; image-rendering: pixelated; border: 8px solid #000; }
 
 /* Where a fact comes from. */
 .src {
