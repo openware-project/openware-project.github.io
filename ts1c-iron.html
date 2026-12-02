@@ -142,7 +142,7 @@
   <tr><td>Supercapacitor temperature</td><td>PA8 (AIN12)</td><td>NTC, a table over 0–110&nbsp;°C; 25.0&nbsp;°C at room temperature <span class="src m">measured</span>. OpenWare stops charging above 50&nbsp;°C and with the sensor open; the stock firmware's protection never fires because of a bug in its code</td></tr>
   <tr><td>USB-C voltage, dock contacts</td><td>PA5, PA12</td><td>÷11 dividers, every 100&nbsp;ms</td></tr>
   <tr><td>Node and cell</td><td>SC8815 ADC</td><td>VBUS, VBAT, IBUS, IBAT over I²C every 200&nbsp;ms; coarse, IBUS about 18&nbsp;% low <span class="src m">measured</span></td></tr>
-  <tr><td>Motion</td><td>—</td><td>The stock code expects a LIS3DH-like accelerometer on the first I²C bus; on the author's iron nothing answers there but the PD chip <span class="src m">measured</span></td></tr>
+  <tr><td>Motion</td><td>—</td><td>The stock firmware polls a LIS3DH-like accelerometer on the first I²C bus <span class="src c">stock code</span>, but only the PD chip answers there <span class="src m">measured</span>: apparently there is no accelerometer</td></tr>
 </table></div>
 <p>The ADC picks its gain by overflow (0, −6, −12&nbsp;dB) and is calibrated from the chip's own constants, the same in the
   stock firmware and OpenWare. How true the tip reading is: by Sn63/Pb37 melting at 183&nbsp;°C on the edge of the tip,
