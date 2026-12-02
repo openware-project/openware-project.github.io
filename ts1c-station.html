@@ -47,7 +47,7 @@
 <div class="photos">
   <figure><img src="img/ts1c-station-004.jpg" width="953" height="637" alt="The station opened: the aluminium top with the iron's cradle, the main board in the base, the spring antenna and the flat cable to the display board"><figcaption>Opened: the top with the cradle, the main board in the base</figcaption></figure>
   <figure><img src="img/ts1c-station-005.jpg" width="953" height="637" alt="The main board from above: the CH579M near the flat cable connector, the spring antenna, three 100 µF capacitors, the dock switch and the R010 shunt"><figcaption>Main board, top: CH579M, antenna, three 100&nbsp;µF capacitors, dock switch, R010 shunt</figcaption></figure>
-  <figure><img src="img/ts1c-station-008.jpg" width="953" height="637" alt="The main board from below: the USB-C connector, a square power inductor and small chips and transistors"><figcaption>Main board, bottom: USB-C, the DC-DC inductor</figcaption></figure>
+  <figure><img src="img/ts1c-station-008.jpg" width="953" height="637" alt="The main board from below: the USB-C connector, the square buzzer and small chips and transistors"><figcaption>Main board, bottom: USB-C, the buzzer</figcaption></figure>
   <figure><img src="img/ts1c-station-009.jpg" width="953" height="637" alt="The display board, connector side: the encoder and four test pads"><figcaption>Display board: the encoder</figcaption></figure>
   <figure><img src="img/ts1c-station-012.jpg" width="953" height="637" alt="The display board, other side: buttons A and B and the soldered OLED flex"><figcaption>Display board, other side: buttons A and B, the OLED flex</figcaption></figure>
 </div>
@@ -57,8 +57,8 @@
 <h2>Microcontroller</h2>
 <p>A WCH <strong>CH579M</strong>: a Cortex-M0 with a Bluetooth LE 4.2 radio and 32&nbsp;KB of RAM, in QFN48
   <span class="src c">stock code</span> <span class="src p">photo</span>. It runs at 32&nbsp;MHz from a 32&nbsp;MHz crystal; a
-  32&nbsp;768&nbsp;Hz crystal on PA10/PA11 clocks the RTC and the Bluetooth stack. That second crystal is not found on the
-  photos, but it works: OpenWare starts Bluetooth only once the RTC counts from it, and the station links to the iron on
+  32&nbsp;768&nbsp;Hz crystal on PA10/PA11 clocks the RTC and the Bluetooth stack. That second crystal sits on the underside of the
+  board, under the microcontroller <span class="src p">photo</span>; it works: OpenWare starts Bluetooth only once the RTC counts from it, and the station links to the iron on
   the bench <span class="src m">measured</span>.</p>
 <ul>
   <li>The antenna is a spring coil, marked "RF ANT" on the FCC photo <span class="src p">photo</span>.</li>
@@ -81,8 +81,8 @@
     highest fixed PDO; the manual asks for a 20&nbsp;V 45&nbsp;W source. Without PD it shows <code>CONFIG</code>, turns
     Bluetooth off and only serves its settings disk <span class="src c">stock code</span>. OpenWare takes the highest fixed
     PDO up to 12&nbsp;V with 3&nbsp;A or more, else 5&nbsp;V, and gives the dock the contract's current less 200&nbsp;mA.</li>
-  <li>A <strong>DC-DC</strong> marked HAF2D with its inductor makes the 3.3&nbsp;V for the logic
-    <span class="src p">photo</span>; its type and output are <span class="src h">guess</span>. Three 100&nbsp;µF 25&nbsp;V
+  <li>A chip marked <strong>HAF2D</strong> sits on the board <span class="src p">photo</span>; that it makes the 3.3&nbsp;V for
+    the logic, and how, is <span class="src h">guess</span>. Three 100&nbsp;µF 25&nbsp;V
     capacitors sit on VBUS and a Schottky diode S32 next to them <span class="src p">photo</span>.</li>
 </ul>
 
@@ -127,7 +127,7 @@
   <li>The buttons, the encoder and the screen are on a separate display board, joined to the main board by a flat cable
     <span class="src p">photo</span>.</li>
   <li><strong>Buzzer</strong> on PB19, TMR0 remapped to it, 4&nbsp;kHz at 12.5&nbsp;%, as the stock firmware does; OpenWare's
-    beeps are heard <span class="src m">measured</span>. The buzzer itself is not found on the photos.</li>
+    beeps are heard <span class="src m">measured</span>. The buzzer is the square part on the underside of the main board <span class="src p">photo</span>.</li>
   <li><strong>Bluetooth</strong>: the station is the central, one link. The stock firmware uses service 0xFFE0 and connects to
     the MAC in <code>config.TXT</code>. OpenWare looks for an iron named <code>TS1C-</code> with the Nordic UART service, asks
     for an ATT MTU of 146 and talks to it in SCPI text commands; it links only to the iron that passed the check in its own
