@@ -48,7 +48,7 @@
 <h2>Block diagram</h2>
 <div class="diagram"><a href="img/mhp50.svg"><img src="img/mhp50.svg" width="1400" height="1111" alt="MHP50 block diagram: the CH32F208 microcontroller in the middle; the display, flash, sensors and actuators above it on labelled buses; the power inputs with their switches, the PD chip and the logic supply on the left; the heater drive and the replaceable head on the right"></a></div>
 <p>Pins and buses as the firmware drives them. The heater, its thermocouple, a thermistor and an identification chip
-  all sit in the replaceable head and reach the controller through one connector.</p>
+  all sit in the replaceable head.</p>
 
 <h2>Microcontroller</h2>
 <p>A WCH <strong>CH32F208WBU6</strong>: a Cortex-M3 with a Bluetooth LE radio on the same chip, in a QFN68 package, with
@@ -75,6 +75,13 @@
     the firmware read its device ID 0x81 <span class="src m">measured</span>. That PC6 and PC7 drive P-channel switches
     is <span class="src c">stock code</span>.</li>
 </ul>
+<p>Each input's voltage is read ahead of its own switch: the firmware compares PC3 and PA2 before it opens either, and
+  the two channels change apart, 3286 and 672 with the bench supply on, 597 and 671 with it off
+  <span class="src c">stock code</span> <span class="src m">measured</span>. The logic supply also runs
+  from the inputs ahead of the switches: after a reset both switches are off while the loader and the firmware already
+  run, and with the DC supply off the plate keeps running from USB-C with the DC switch closed
+  <span class="src c">stock code</span> <span class="src m">measured</span>. How the two inputs are joined for it is not
+  known.</p>
 <p>The firmware compares the two inputs and opens one switch. The stock firmware picks the input once at power-up, so
   a supply plugged in later goes unnoticed; OpenWare picks again every second outside a run, checked both ways on the
   bench <span class="src m">measured</span>.</p>
@@ -92,7 +99,7 @@
 <h2>Heating</h2>
 <ul>
   <li>The heater is in the replaceable head. A resistance between 2 and 10&nbsp;Ω counts as a good head; the author's
-    BS50 head reads 4.33–4.43&nbsp;Ω <span class="src m">measured</span>.</li>
+    BS50_1 head reads 4.33–4.43&nbsp;Ω <span class="src m">measured</span>.</li>
   <li>Power goes through a PWM on <strong>PB1</strong> (TIM3, 100&nbsp;kHz), not all the time but in bursts of
     0–5000&nbsp;ms with a measurement in between <span class="src c">stock code</span>; the 100&nbsp;kHz was never
     checked with a scope. The MOSFET driver is a TPS51601A behind a level shifter
@@ -135,8 +142,10 @@
   <li><strong>Fan</strong> PWM on PA1 (32&nbsp;kHz in the stock firmware), tachometer on PA0; <strong>buzzer</strong> on PB8 at
     2&nbsp;kHz; an <strong>RGB LED</strong> on PB15 fed a bit stream by SPI2 and DMA <span class="src c">stock code</span>.
     That the LED is a WS2812 with G-R-B order is <span class="src h">guess</span>.</li>
-  <li><strong>A second 1-Wire chip</strong> on the main board, on PC0, is read and checked by the Miniware loader at every
-    start. Writing it bricks the plate <span class="src c">stock code</span>.</li>
+  <li><strong>An authenticity chip</strong> on 1-Wire on the main board, on PC0. The Miniware loader checks it at every
+    start: the CRC of a flash area and of the chip's page, the chip's UID and ROM number against the copies stored in
+    it. A mismatch shows "Not e-Design Product!" and reboots forever, and so does a silent chip. OpenWare never touches
+    it; writing it bricks the plate <span class="src c">stock code</span>.</li>
   <li><strong>USB-C</strong> is the only data port: OpenWare is a serial port (USB 1209:0003) with a text command channel,
     and in disk mode it lends the profile volume to the computer as a flash drive <span class="src m">measured</span>.
     SWD comes out on the D+/D− pair of the USB-C side that USB does not use <span class="src t">IronOS thread</span>.</li>
@@ -168,7 +177,7 @@
   <tr><td>PB13</td><td>heater driver enable <span class="src c">stock code</span> <span class="src t">IronOS thread</span></td></tr>
   <tr><td>PB14</td><td>flash CS <span class="src c">stock code</span></td></tr>
   <tr><td>PB15</td><td>RGB LED <span class="src c">stock code</span></td></tr>
-  <tr><td>PC0</td><td>1-Wire chip of the Miniware loader; never write it <span class="src c">stock code</span></td></tr>
+  <tr><td>PC0</td><td>1-Wire authenticity chip, checked by the Miniware loader at every start; never write it <span class="src c">stock code</span></td></tr>
   <tr><td>PC1</td><td>raised by the stock firmware on a power failure; supercapacitor <span class="src t">IronOS thread</span></td></tr>
   <tr><td>PC2</td><td>a short pulse in the stock firmware, purpose unknown <span class="src h">guess</span></td></tr>
   <tr><td>PC3</td><td>ADC: DC input voltage <span class="src m">measured</span></td></tr>
