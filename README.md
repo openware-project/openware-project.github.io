@@ -10,5 +10,6 @@ OpenWare is a project to rewrite the bad firmware of Miniware's excellent hardwa
 The site is static HTML with `style.css`, served by GitHub Pages from `main`: the home page `index.html`, a page on
 the hardware of each device (`ts1c-station.html`, `ts1c-iron.html`, `mhp50.html`), one on the emulators
 (`emulators.html`) and one on the text commands (`scpi.html`). English is at the root; `ru/` and `zh/` hold the same
-pages in Russian and simplified Chinese, and the switcher in each page's header leads between them. `make serve` shows it on <http://localhost:8000>; `make diagrams` renders the block and boot diagrams
+pages in Russian and simplified Chinese, and the switcher in each page's header leads between them. Every page
+carries the tag of the Rybbit counter at rybbit.vvzvlad.xyz. `make serve` shows it on <http://localhost:8000>; `make diagrams` renders the block and boot diagrams
 from `diagrams/*.py` with the kit of the illustration skill; `make shots PAGE=<page>` takes screenshots at desktop and phone width into `build/`.
