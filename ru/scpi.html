@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Текстовые команды (SCPI) — OpenWare</title>
+<meta name="description" content="Текстовые команды прошивки OpenWare для станции и паяльника Miniware TS1C и плитки MHP50: как пишется и отвечается строка, ошибки и все команды.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">Станция TS1C</a>
+    <a href="ts1c-iron.html">Паяльник TS1C</a>
+    <a href="mhp50.html">Плитка MHP50</a>
+    <a href="emulators.html">Эмуляторы</a>
+    <a href="scpi.html">Команды</a>
+  </nav>
+  <nav class="lang" aria-label="Язык"><a href="../scpi.html" lang="en">EN</a><a href="scpi.html" aria-current="page">RU</a><a href="../zh/scpi.html" lang="zh-Hans">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>Текстовые команды (SCPI)</h1>
+<p class="lead">Обе прошивки управляются строками текста в форме SCPI, командного языка лабораторных приборов:
+  <code>*IDN?</code>, <code>MEAS?</code>, <code>TEMP 300</code>. Станция и паяльник TS1C и плитка MHP50 принимают их
+  по последовательному порту USB, паяльник и плитка — ещё и по Bluetooth. Приложения для телефона и компьютерные утилиты
+  (<code>tools/ts1c.py</code>, <code>tools/mhp50.py</code>) отправляют те же строки, и так же может любой, у кого есть последовательный
+  терминал: что делают кнопки, делает и строка, и она делает то, чего кнопки не умеют, например читает журнал или записывает
+  прошивку в устройство.</p>
+<p>Обе прошивки используют одни и те же глаголы, но у каждой свой парсер, и в нескольких правилах они расходятся; они перечислены
+  ниже. Контрактом служат таблицы в репозиториях прошивок:
+  <a href="https://github.com/openware-project/openware-ts1c/blob/main/docs/development.md">docs/development.md</a> для
+  TS1C, <a href="https://github.com/openware-project/openware-mhp50/blob/main/fw/app/scpi.h">fw/app/scpi.h</a> для
+  MHP50.</p>
+
+<h2>Подключение</h2>
+<div class="table-wrap"><table>
+  <tr><th>Устройство</th><th>Последовательный порт USB</th><th>Bluetooth</th></tr>
+  <tr><td>Станция TS1C</td><td>1209:0001</td><td>нет: станция — центральное устройство Bluetooth только для своего паяльника</td></tr>
+  <tr><td>Паяльник TS1C</td><td>1209:0002</td><td>Nordic UART Service, имя <code>TS1C-XXXXXXXX</code>, без сопряжения, одно соединение за раз</td></tr>
+  <tr><td>Плитка MHP50</td><td>1209:0003</td><td>Nordic UART Service, имя <code>MHP50-XXXXXXXX</code>, из первых четырёх байт UID чипа</td></tr>
+</table></div>
+<ul>
+  <li>Порт USB — последовательный порт CDC ACM: <code>/dev/ttyACM*</code> в Linux, <code>/dev/cu.usbmodem*</code> в macOS,
+    порт COM в Windows. Скорость и остальные параметры порта ничего не значат, так что подойдут любые настройки терминала. Загрузчики
+    отвечают на том же порту, помимо команд приложений.</li>
+  <li>По Bluetooth команды пишутся в характеристику <code>6e400002-…</code> (запись с ответом или без) сервиса
+    <code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code>, а ответы приходят уведомлениями
+    <code>6e400003-…</code> порциями по ATT MTU минус 3 байта. У загрузчиков Bluetooth нет.</li>
+  <li>Новый сеанс начинается пустым, без недочитанной строки и без ошибок: на TS1C — когда поднимается DTR или открывается соединение Bluetooth,
+    на MHP50 — когда порт переподключён, шина сброшена или соединение потеряно.</li>
+  <li>Станция не мост к своему паяльнику. По своему порту USB она отвечает на свои команды и выдаёт
+    показания паяльника, которые сама опросила в последний раз: <code>:IRON:MEAS?</code>, <code>:IRON:PD?</code>, <code>:IRON:IDN?</code>.</li>
+</ul>
+
+<h2>Строки и ответы</h2>
+<ul>
+  <li>Строка заканчивается на LF; CR перед ним отбрасывается. Строка — не больше 256 байт (на MHP50 блок не считается); более
+    длинная отбрасывается целиком с ошибкой −363.</li>
+  <li>В строке одна команда или несколько, разделённых <code>;</code>, они выполняются слева направо. У каждой команды полный
+    заголовок, и начальное <code>:</code> можно опустить. Ошибка не останавливает строку: выполняется следующая команда.</li>
+  <li>Заголовки не зависят от регистра. Запрос заканчивается на <code>?</code>.</li>
+  <li>Параметры идут после одного пробела и разделяются запятыми: число; булево значение <code>ON</code>, <code>OFF</code>,
+    <code>1</code> или <code>0</code>; слово из собственного списка команды; или определённый блок IEEE 488.2
+    <code>#&lt;digits&gt;&lt;length&gt;&lt;bytes&gt;</code>, байты которого могут содержать что угодно, в том числе <code>;</code> и LF.</li>
+  <li>Ответы на запросы строки возвращаются одной строкой, соединённые <code>;</code> и оканчивающиеся LF. Команда без
+    <code>?</code> ничего не отвечает; то, что пошло не так, попадает в очередь ошибок.</li>
+  <li>Ответ из нескольких значений — это список пар <code>NAME=value</code>, так что любая сторона может добавлять поля,
+    не ломая другую. Булевы значения возвращаются как <code>ON</code> или <code>OFF</code>, сырые слова — как <code>0x</code> и 8 шестнадцатеричных
+    цифр, байты — как определённый блок.</li>
+  <li>Ответы идут в порядке команд: команда выполняется только после того, как ушёл предыдущий ответ. На MHP50 экран, изменённый
+    командой, рисуется до того, как следующая команда его прочитает.</li>
+  <li>Ничего не приходит без запроса: ни событий, ни запросов обслуживания. Журнал тоже читается запросом.</li>
+</ul>
+
+<h3>Где две прошивки расходятся</h3>
+<div class="table-wrap"><table>
+  <tr><th></th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>Заголовки</td><td>Только короткие формы: <code>SYST:ERR?</code> работает, <code>SYSTem:ERRor?</code> — это −113</td><td>Короткие и длинные формы, <code>SYST:ERR?</code> или <code>SYSTem:ERRor?</code></td></tr>
+  <tr><td>Числа</td><td>Целые, десятичные или шестнадцатеричные <code>0x</code>; без дробей</td><td>Десятичные, со знаком, с дробной частью; адреса только десятичные (0x08012000 — это 134291456); текст в двойных кавычках</td></tr>
+  <tr><td>Неудавшийся запрос</td><td>Строка, в которой не выполнился ни один запрос, не получает никакого ответа, поэтому хосты заканчивают свои строки <code>;:SYST:ERR?</code></td><td>Его место в ответе остаётся пустым; окружающие его <code>;</code> всё равно приходят</td></tr>
+  <tr><td>Отсутствующее число</td><td>—</td><td><code>9.91E37</code>, как в SCPI</td></tr>
+  <tr><td>Полная очередь ошибок</td><td>Новая ошибка отбрасывается</td><td>Новейшая запись становится −350</td></tr>
+  <tr><td><code>SYST:RES</code></td><td>Сбрасывает, когда ответы строки уже ушли</td><td>Сбрасывает сразу; ещё не отправленный ответ теряется</td></tr>
+</table></div>
+
+<h2>Ошибки</h2>
+<p><code>SYST:ERR?</code> читает очередь ошибок, старейшая первой, по одной ошибке на ответ, и выдаёт <code>0,"No error"</code>,
+  когда она пуста. В очереди 8 ошибок; MHP50 держит одну для USB и одну для Bluetooth. Ошибки попадают и в
+  журнал устройства.</p>
+<div class="table-wrap"><table>
+  <tr><th>Код</th><th>Текст</th><th>Когда</th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>−100</td><td><code>Command error</code></td><td>Непонятная команда</td><td>—</td><td>да</td></tr>
+  <tr><td>−102</td><td><code>Syntax error</code></td><td>Мусор в строке</td><td>—</td><td>да</td></tr>
+  <tr><td>−108</td><td><code>Parameter not allowed</code></td><td>Лишний параметр</td><td>—</td><td>да</td></tr>
+  <tr><td>−109</td><td><code>Missing parameter</code></td><td>Нет обязательного параметра</td><td>да</td><td>да</td></tr>
+  <tr><td>−113</td><td><code>Undefined header</code></td><td>Нет такой команды; на TS1C также длинная форма или команда приложения, посланная загрузчику</td><td>да</td><td>да</td></tr>
+  <tr><td>−160</td><td><code>Block data error</code></td><td>Сломанный блок</td><td>—</td><td>да</td></tr>
+  <tr><td>−200</td><td><code>A run is going</code>, <code>USB disk mode is on</code></td><td>Запуск, запись на диск или настройка во время прогона; любая работа с диском, пока он отдан компьютеру</td><td>—</td><td>да</td></tr>
+  <tr><td>−221</td><td>TS1C: <code>Settings conflict</code>; MHP50: слова на экране</td><td>Допустимая команда, которую устройство сейчас выполнить не может: <code>HEAT ON</code> на станции без соединённого паяльника; запуск, который плитка отклоняет, например <code>Put a plate on to start</code> или <code>No plate contact</code></td><td>да</td><td>да</td></tr>
+  <tr><td>−222</td><td><code>Data out of range</code></td><td>Значение вне диапазона; на TS1C также не число, не булево значение и не слово из списка там, где оно требуется</td><td>да</td><td>да</td></tr>
+  <tr><td>−224</td><td><code>Illegal parameter value</code></td><td>Слово не из списка</td><td>—</td><td>да</td></tr>
+  <tr><td>−250</td><td><code>Mass storage error</code></td><td>Диск не смонтировался или сбойнула файловая система</td><td>—</td><td>да</td></tr>
+  <tr><td>−256, −257</td><td><code>File name not found</code>, <code>File name error</code></td><td>Нет такого файла, плохое имя</td><td>—</td><td>да</td></tr>
+  <tr><td>−311</td><td><code>Memory error</code></td><td>Флеш-память не приняла стирание или запись или прочиталась обратно иначе</td><td>да</td><td>да</td></tr>
+  <tr><td>−350</td><td><code>Queue overflow</code></td><td>Очередь ошибок была полна</td><td>—</td><td>да</td></tr>
+  <tr><td>−363</td><td><code>Input buffer overrun</code></td><td>Строка длиннее 256 байт</td><td>да</td><td>да</td></tr>
+</table></div>
+<p>Из общих команд IEEE 488.2 есть только <code>*IDN?</code>: нет <code>*RST</code>, <code>*CLS</code>,
+  <code>*OPC?</code>, регистров состояния и запроса обслуживания.</p>
+
+<h3>Примеры</h3>
+<p>Строки так, как на них отвечали стендовые устройства; <code>&gt;</code> — компьютер, <code>&lt;</code> — устройство.
+  Ответ плитки — одна строка, здесь перенесённая.</p>
+<pre>
+&gt; *IDN?;:TEMP?;:SETT?                                            TS1C iron
+&lt; OpenWare,TS1C-IRON,84C2E444E8E1,v0.7.0-2-g9281be2-dirty;0;PREHEAT=250,OFF=2400,BOOST=400
+&gt; :FOO?
+                                          (нет ответа: единственный запрос строки не выполнился)
+&gt; :TEMP?;:FOO?;:SETT:BOOST 500;:SYST:ERR?;:SYST:ERR?;:SYST:ERR?
+&lt; 0;-113,"Undefined header";-222,"Data out of range";0,"No error"
+
+&gt; MEAS?                                                          MHP50 plate
+&lt; RUN=HEAT,MODULE=BS50_1,TEMP=100.1,SETPOINT=100.0,POWER=23,POWER_MAX=90,INPUT=DC,VIN=24066,FILE="",
+  STEP=0,STEPS=0,ELAPSED=83,TITLE="Manual heating",MSG="At temperature",MSG_RIGHT="for 1 min",BLOCK=""
+</pre>
+
+<h2>Команды, которые есть у обеих прошивок</h2>
+<p>Записаны здесь в короткой форме TS1C; MHP50 принимает и длинную (<code>SYSTem:ERRor?</code>). В последнем
+  столбце сказано, отвечает ли на неё и загрузчик.</p>
+<div class="table-wrap"><table>
+  <tr><th>Команда</th><th>Ответ или действие</th><th>Загрузчик</th></tr>
+  <tr><td><code>*IDN?</code></td><td><code class="wrap">OpenWare,&lt;device&gt;,&lt;serial&gt;,&lt;version&gt;</code>: <code>TS1C-STATION</code> или <code>TS1C-IRON</code> с MAC Bluetooth и версией; <code>MHP50</code> с UID чипа (24 шестнадцатеричные цифры) и идентификатором сборки (8). Загрузчик добавляет к устройству <code>-LOADER</code></td><td>да</td></tr>
+  <tr><td><code>SYST:ERR?</code></td><td>Старейшая ошибка, <code>&lt;code&gt;,"&lt;text&gt;"</code></td><td>да</td></tr>
+  <tr><td><code>SYST:INFO?</code></td><td><code class="wrap">MODE=APP|LOADER,IMAGE_ID=…,RESET=…</code>: какой образ работает, идентификатор приложения во флеш-памяти, что сбросило чип (питание, вывод, программный, сторожевой таймер…)</td><td>да</td></tr>
+  <tr><td><code>SYST:RES [LOAD]</code></td><td>Сброс; с <code>LOAD</code> — остаться в загрузчике</td><td>да</td></tr>
+  <tr><td><code>SYST:FAUL?</code></td><td>Запись о последнем сбое приложения, сохранённая через сброс: <code>IMAGE_ID</code>, <code>IPSR</code>, <code>SP</code>, <code>R0</code>–<code>R3</code>, <code>R12</code>, <code>LR</code>, <code>PC</code>, <code>XPSR</code>; пусто, если её нет</td><td>да</td></tr>
+  <tr><td><code>SYST:FAUL:CLE</code></td><td>Забыть запись о сбое</td><td>да</td></tr>
+  <tr><td><code>LOG?</code></td><td>Блок из целых строк журнала с прошлого <code>LOG?</code></td><td>да</td></tr>
+  <tr><td><code>LOG:ALL?</code></td><td>Блок из всего кольца журнала</td><td>да</td></tr>
+  <tr><td><code>MEM:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>Блок байтов из карты памяти чипа: флеш-память, RAM, UID; на TS1C не больше 1024 байт</td><td>да</td></tr>
+  <tr><td><code>FLAS:ERAS &lt;addr&gt;</code></td><td>Стереть страницу флеш-памяти другого образа: загрузчик стирает страницу приложения, приложение — загрузчика. Страницы по 512 байт на TS1C, по 256 на MHP50. Загрузчик Miniware всегда вне досягаемости</td><td>да</td></tr>
+  <tr><td><code>FLAS:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>Записать стёртую флеш-память в том же окне и сверить чтением обратно</td><td>да</td></tr>
+  <tr><td><code>SYST:KEY</code></td><td>Нажатие кнопки, удерживаемое заданное время, если оно указано: <code>A|B[,&lt;ms&gt;]</code> на станции и плитке, <code>BTN[,&lt;ms&gt;|DOWN|UP]</code> на паяльнике. На плитке 30–10000&nbsp;мс, по умолчанию 100; больше 700&nbsp;мс — долгое нажатие</td><td>—</td></tr>
+  <tr><td><code>SYST:CRAS</code></td><td>Намеренно обрушить приложение неопределённой инструкцией: сбой записывается, и чип сбрасывается в загрузчик. Ответа нет: порт уходит вместе с чипом</td><td>—</td></tr>
+  <tr><td><code>SYST:HANG</code></td><td>Зависнуть: прерывания выключены, затем сторожевой таймер сбрасывает чип в загрузчик (на TS1C, если компьютер на порту в течение 5&nbsp;с, иначе приложение запускается снова). Плитка сначала выключает нагреватель</td><td>—</td></tr>
+</table></div>
+<p>Окна флеш-памяти: загрузчик TS1C пишет 0x6000–0x3EFFF, его приложение 0x4000–0x5FFF; загрузчик MHP50 пишет
+  0x08012000–0x08052FFF, его приложение 0x08010000–0x08011FFF. На TS1C <code>SYST:CRAS</code> и
+  <code>SYST:HANG</code> появятся в выпуске после v0.7.0.</p>
+
+<h2>Станция TS1C</h2>
+<p>По USB, помимо команд выше. Единицы указаны в именах полей: <code>_MV</code> мВ, <code>_MA</code> мА,
+  <code>_DC</code> 0,1&nbsp;°C, <code>_DS</code> 0,1&nbsp;с, <code>_DW</code> 0,1&nbsp;Вт, <code>_US</code> мкс,
+  <code>_C</code> °C; команды принимают целые градусы и секунды.</p>
+<div class="table-wrap"><table>
+  <tr><th>Команда</th><th>Ответ или действие</th></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td>Включить нагрев на Work Temp или выключить, как короткое нажатие A на домашнем экране. <code>ON</code> без соединённого паяльника или против правила No-PD Heat — это −221</td></tr>
+  <tr><td><code>:SETT?</code></td><td>Все настройки: <code class="wrap">WORK=300,BOOST=400,PREHEAT=250,IDLETIME=600,IDLETEMP=150,SLEEPTIME=1800,UNIT=C,STEP=1,LIGHT=5,SCREEN=2,NOPD=OFF,BEEPSTART=ON,BEEPREADY=ON,BEEPLOW=ON</code> (значения по умолчанию)</td></tr>
+  <tr><td><code>:SETT:&lt;NAME&gt; &lt;value&gt;</code>, <code>:SETT:&lt;NAME&gt;?</code></td><td>Одна настройка, как правка в меню: сохраняется через 3&nbsp;с, отправляется паяльнику, экран перерисовывается. Станцию она не будит</td></tr>
+  <tr><td><code>:SETT:RES</code></td><td>Пункт Reset: значения по умолчанию, сопряжённый паяльник забыт</td></tr>
+  <tr><td><code>:DISP:DATA?</code></td><td>Последний нарисованный кадр, как блок: 1-битный BMP 128×64, 1086 байт, светящиеся пиксели белые; и пока станция спит</td></tr>
+  <tr><td><code>:PD?</code></td><td>Собственный USB PD станции: поля <code>:PD?</code> паяльника, плюс <code>BUDGET_MA</code> (бюджет дока), <code>HV_BLOCK</code> (разрешено только 5&nbsp;В), <code>TRANSITION</code> (идёт смена напряжения)</td></tr>
+  <tr><td><code>:IRON?</code></td><td><code class="wrap">ADDR=&lt;12 hex&gt;,LINKED=ON|OFF,LINK=ON|OFF</code>: сопряжённый паяльник (нули, если его нет), соединён ли он, держит ли станция соединение</td></tr>
+  <tr><td><code>:IRON:LINK ON|OFF</code></td><td>Отпустить сопряжённый паяльник для телефона или забрать обратно, как три нажатия B; <code>OFF</code> без сопряжённого паяльника — это −221</td></tr>
+  <tr><td><code>:IRON:MEAS?</code>, <code>:IRON:PD?</code>, <code>:IRON:IDN?</code></td><td>Последние ответы паяльника на <code>:MEAS?</code>, <code>:PD?</code> и <code>*IDN?</code> в форме паяльника; −221, пока нет соединения или до первого отсчёта</td></tr>
+  <tr><td><code>:SYST:ENC &lt;n&gt;</code></td><td>n шагов энкодера, от −32768 до 32767, положительные — по часовой стрелке</td></tr>
+  <tr><td><code>:SYST:DOCK OUT|IN|AUTO</code></td><td>Принудительно задать датчику дока «вне» или «в», или вернуть его в обычный режим</td></tr>
+  <tr><td><code>:MEM:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>Запись в RAM или регистры периферии, но не в контроллер флеш-памяти; только приложение. Есть и у паяльника</td></tr>
+</table></div>
+<div class="table-wrap"><table>
+  <tr><th>Настройка</th><th>Значения</th></tr>
+  <tr><td><code>WORK</code>, <code>BOOST</code>, <code>PREHEAT</code>, <code>IDLETEMP</code></td><td>100–400&nbsp;°C, в какой бы единице ни показывалось. <code>PREHEAT</code> выше <code>WORK</code> — это −222; <code>WORK</code> ниже <code>PREHEAT</code> тянет <code>PREHEAT</code> вниз за собой</td></tr>
+  <tr><td><code>IDLETIME</code>, <code>SLEEPTIME</code></td><td>30–2400&nbsp;с, кратно 30: время в доке до Idle Temp и до сна</td></tr>
+  <tr><td><code>UNIT</code></td><td><code>C</code> или <code>F</code></td></tr>
+  <tr><td><code>STEP</code></td><td>1–25, шаг энкодера</td></tr>
+  <tr><td><code>LIGHT</code></td><td>1–10, контрастность</td></tr>
+  <tr><td><code>SCREEN</code></td><td>0–6: Classic, Budget, Power flow, Dial, Graph, Sources, Trend</td></tr>
+  <tr><td><code>NOPD</code>, <code>BEEPSTART</code>, <code>BEEPREADY</code>, <code>BEEPLOW</code></td><td><code>ON</code> или <code>OFF</code></td></tr>
+</table></div>
+
+<h2>Паяльник TS1C</h2>
+<p>Одна таблица для USB и Bluetooth, помимо команд, которые есть у обеих прошивок. Нагрев, запущенный по Bluetooth, останавливается, когда
+  соединение потеряно, нагрев, запущенный по USB, — нет; форсаж и кнопка, удерживаемая <code>:SYST:KEY</code> по Bluetooth, тоже
+  отпускаются при потере соединения.</p>
+<div class="table-wrap"><table>
+  <tr><th>Команда</th><th>Ответ или действие</th></tr>
+  <tr><td><code>:MEAS?</code></td><td>Телеметрия, 29 полей: <code>UPTIME_DS, VIN_MV, DOCK_MV, VBUS_MV, VBAT_MV, IBUS_MA, IBAT_MA, SC_OK, TIP_DC, TIP_UV, HANDLE_DC, SUPERCAP_DC, CHIP_DC, BC_LVL, CHARGE_STATE, VINREG_MV, IBUS_LIM_MA, HEAT_MODE, REG_SRC, SETPOINT_C, REG_SP_C, PULSE_US, DUTY_PERMILLE, POWER_DW, TIP_MOHM, IMAGE_ID, SWITCHES, PD_HV, VERSION</code></td></tr>
+  <tr><td><code>:PD?</code></td><td>USB PD: <code>STATE, CC, BC_LVL, REV, PDO_COUNT, PDO1</code>…<code>PDO7</code> (шестнадцатеричные), <code>REQ_MV, REQ_MA, CONTRACT_MV, CONTRACT_MA, LONGEST_US</code></td></tr>
+  <tr><td><code>:TEMP &lt;°C&gt;</code>, <code>:TEMP?</code></td><td>Греть на этой уставке, 0–400&nbsp;°C, запуская или меняя на месте; 0 — выключено. Запрос выдаёт уставку, которая держится сейчас, 0, если нет нагрева</td></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td><code>ON</code>: как одно короткое нажатие кнопки на рукоятке при выключенном нагреве, на последней уставке (−221, если её не было с момента сброса). <code>OFF</code>: любой нагрев выключен</td></tr>
+  <tr><td><code>:HEAT:REST ON|OFF</code></td><td>Ожидание или работа, как их переключает короткое нажатие; −221, кроме нагрева вне дока без источника USB-C выше 5&nbsp;В</td></tr>
+  <tr><td><code>:HEAT:BOOST ON|OFF</code></td><td>Как если бы кнопку удерживали: уставка форсажа, пока <code>ON</code></td></tr>
+  <tr><td><code>:SETT?</code></td><td><code>PREHEAT=…,OFF=…,BOOST=…</code>; запросов отдельных настроек нет</td></tr>
+  <tr><td><code>:SETT:PREHEAT</code>, <code>:SETT:BOOST</code></td><td>10–400&nbsp;°C: уставка в доке, уставка форсажа; хранятся в RAM</td></tr>
+  <tr><td><code>:SETT:OFF</code></td><td>0–65535&nbsp;с, время выключения; 0 — никогда</td></tr>
+  <tr><td><code class="wrap">:DOCK &lt;in&gt;,&lt;mV&gt;,&lt;mA&gt;,&lt;sleep&gt;</code>, <code>:DOCK?</code></td><td>Слово станции своему паяльнику: в доке, контракт PD станции, бюджет дока, станция спит</td></tr>
+  <tr><td><code class="wrap">:HEAT:MODE OFF|RTIP|OTG|PULSE|REG,&lt;1..400&gt;</code></td><td>Шаги нагрева по одному, для отладки; <code>PULSE</code> вне <code>OTG</code> — это −221</td></tr>
+</table></div>
+
+<h2>Плитка MHP50</h2>
+<p>По USB и Bluetooth, помимо команд, которые есть у обеих прошивок.</p>
+<div class="table-wrap"><table>
+  <tr><th>Команда</th><th>Ответ или действие</th></tr>
+  <tr><td><code>MEASure?</code></td><td>Что плитка делает сейчас, включая слова на стекле: <code>RUN, MODULE, TEMP, SETPOINT, POWER, POWER_MAX, INPUT, VIN, FILE, STEP, STEPS, ELAPSED, TITLE, MSG, MSG_RIGHT, BLOCK</code></td></tr>
+  <tr><td><code>TEMPerature &lt;°C&gt;</code>, <code>TEMPerature?</code></td><td>Уставка ручного нагрева, целые градусы от 50 до предела головки</td></tr>
+  <tr><td><code>HEAT ON|OFF</code>, <code>HEAT?</code></td><td>Начать ручной нагрев или остановить любой прогон, как долгое нажатие правой кнопки</td></tr>
+  <tr><td><code>PROGram:RUN "&lt;file&gt;"</code></td><td>Запустить профиль с диска плитки</td></tr>
+  <tr><td><code>SETTings?</code></td><td>Все настройки: <code>BACKLIGHT, BEEP, DC_POWER, PD_POWER, TIP_OFFSET, TILT, PRESET_1</code>…<code>PRESET_4</code></td></tr>
+  <tr><td><code>SETTings:&lt;NAME&gt; &lt;value&gt;</code>, <code>SETTings:&lt;NAME&gt;?</code></td><td>Одна настройка, в тех же единицах; применяется сразу и сохраняется</td></tr>
+  <tr><td><code>PD?</code></td><td>Контракт USB PD и предложения источника: <code>CONTRACT_MV, CONTRACT_MA, PDO_COUNT, PDO1</code>… (сырые, <code>0x</code> и 8 шестнадцатеричных цифр)</td></tr>
+  <tr><td><code>MMEMory:CATalog?</code></td><td><code>&lt;used&gt;,&lt;free&gt;</code> и <code>"&lt;name&gt;,,&lt;size&gt;"</code> на каждый файл на диске плитки</td></tr>
+  <tr><td><code>MMEMory:DATA? "&lt;file&gt;"</code></td><td>Весь файл как блок, даже <code>RUNLOG.TXT</code> на 512&nbsp;КиБ: он уходит частями</td></tr>
+  <tr><td><code>MMEMory:DATA "&lt;file&gt;",&lt;block&gt;</code></td><td>Записать файл до 4096 байт, с именем 1–64 байта, поверх файла с тем же именем</td></tr>
+  <tr><td><code>MMEMory:DELete "&lt;file&gt;"</code></td><td>Удалить файл</td></tr>
+  <tr><td><code>MMEMory:INITialize</code></td><td>Снова сделать диск пустым штатным; все файлы теряются</td></tr>
+  <tr><td><code>SPI:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>Сырые байты внешней флеш-памяти на 8&nbsp;МиБ</td></tr>
+</table></div>
+
+<h2>Где она отходит от SCPI-1999</h2>
+<ul>
+  <li>Из IEEE 488.2 есть только <code>*IDN?</code>: нет регистров состояния, <code>*CLS</code>, <code>*RST</code>,
+    <code>*OPC?</code> и запросов обслуживания.</li>
+  <li>Ответ из нескольких значений — это список пар <code>NAME=value</code>, а не голый список значений, так что поля можно
+    добавлять и переставлять, не ломая клиента.</li>
+  <li>Только определённые блоки; неопределённых нет.</li>
+  <li>На TS1C: только короткие заголовки, без необязательных узлов и числовых суффиксов; только целые, десятичные или
+    шестнадцатеричные <code>0x</code>, без единиц, <code>MIN</code>, <code>MAX</code> и <code>DEF</code>; полная очередь ошибок отбрасывает
+    новую ошибку вместо сообщения −350.</li>
+  <li>На MHP50: текст ошибки −221 — это слова на экране плитки, так что клиент показывает отклонённый запуск так же, как
+    стекло; у каждого транспорта своя очередь ошибок.</li>
+  <li>Собственные команды: кнопка, энкодер и датчик дока, управляемые из строки (<code>SYST:KEY</code>,
+    <code>SYST:ENC</code>, <code>SYST:DOCK</code>), слово станции своему паяльнику (<code>:DOCK</code>) и
+    намеренные сбой и зависание (<code>SYST:CRAS</code>, <code>SYST:HANG</code>) для проверки записи о сбое и
+    сторожевого таймера на живом устройстве.</li>
+</ul>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · лицензия MIT
+</footer>
+
+</body>
+</html>

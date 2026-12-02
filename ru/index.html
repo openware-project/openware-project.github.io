@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenWare — открытая прошивка для оборудования Miniware</title>
+<meta name="description" content="OpenWare переписывает плохую прошивку отличного оборудования Miniware: беспроводной паяльной станции и паяльника TS1C, мини-плитки MHP50. Написана с нуля, лицензия MIT, попробовать можно в браузере.">
+<link rel="stylesheet" href="../style.css">
+<script src="../poll.js" defer></script>
+</head>
+<body>
+
+<header class="hero">
+  <nav class="lang" aria-label="Язык"><a href="../" lang="en">EN</a><a href="./" aria-current="page">RU</a><a href="../zh/" lang="zh-Hans">中文</a></nav>
+  <img class="logo" src="../img/logo.svg" alt="OpenWare" width="480" height="162">
+  <h1>Переписываем плохую прошивку отличного оборудования Miniware</h1>
+  <p class="lead">Альтернативная прошивка для паяльного оборудования Miniware, написанная с нуля и открытая под лицензией MIT.
+    Каждый интерфейс можно попробовать в браузере, прежде чем что-либо прошивать, а штатная прошивка возвращается
+    через собственное приложение обновления Miniware.</p>
+  <nav class="jump">
+    <a href="#ts1c">Паяльная станция TS1C</a>
+    <a href="#mhp50">Плитка MHP50</a>
+    <a href="#devices">Что работает</a>
+    <a href="#vote">Голосование</a>
+    <a href="#donate">Пожертвования</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="project" id="ts1c">
+  <div class="text">
+    <p class="repo">openware-ts1c</p>
+    <h2>Беспроводная паяльная станция и паяльник TS1C</h2>
+    <p>Прошивка и для базовой станции, и для паяльника.</p>
+    <ul>
+      <li>Паяльник заряжается от любого зарядного устройства на 5&nbsp;В, с PD или без, а при 9–12&nbsp;В по USB&nbsp;PD греется прямо от кабеля.</li>
+      <li>Станция работает от любого источника USB-C и считает своим паяльник, поставленный в её док: нажимать ничего не нужно.</li>
+      <li>Семь домашних экранов, от крупных цифр до живой схемы того, куда течёт мощность паяльника.</li>
+      <li>Приложение для телефона в браузере встаёт на место станции по Bluetooth.</li>
+    </ul>
+    <div class="actions">
+      <a class="btn primary" href="https://openware-project.github.io/openware-ts1c/emulator/">Открыть эмулятор</a>
+      <a class="btn" href="https://openware-project.github.io/openware-ts1c/?demo=heat">Демо приложения</a>
+      <a class="btn" href="https://github.com/openware-project/openware-ts1c/releases">Скачать прошивку</a>
+      <a class="btn" href="https://openware-project.github.io/openware-ts1c/">Открыть приложение</a>
+    </div>
+    <p class="more"><a href="https://github.com/openware-project/openware-ts1c#install">Как установить</a> ·
+      <a href="https://github.com/openware-project/openware-ts1c">Исходники на GitHub</a> ·
+      Внутри: <a href="ts1c-station.html">станция</a>, <a href="ts1c-iron.html">паяльник</a></p>
+  </div>
+  <figure class="screens">
+    <img src="../img/ts1c-flow.png" width="512" height="256" alt="Экран станции Power flow: жало при 299 °C, READY, нагрев от суперконденсатора">
+    <img src="../img/ts1c-dial.png" width="512" height="256" alt="Экран станции Dial: нагрев до 300 °C, жало при 237 °C">
+  </figure>
+</section>
+
+<section class="project" id="mhp50">
+  <div class="text">
+    <p class="repo">openware-mhp50 <span class="tag">ранняя</span></p>
+    <h2>Мини-плитка MHP50</h2>
+    <p>Оплавление по профилям нагрева: текстовые файлы в G-code на собственном USB-диске плитки.</p>
+    <ul>
+      <li>До шестнадцати профилей, каждый — список шагов со своими временами и допусками, который по ходу управляет вентилятором, RGB-светодиодом и зуммером.</li>
+      <li>Прогон профиля рисует свой план поверх измеренной температуры и каждую секунду пишет в <code>RUNLOG.TXT</code>.</li>
+      <li>Берёт самый мощный профиль USB&nbsp;PD до 20&nbsp;В; разъём DC, подключённый позже, подхватывается без перезапуска.</li>
+      <li>Приложение для телефона по Bluetooth с пресетами, настройками и редактором, который рисует план профиля по мере правки.</li>
+    </ul>
+    <div class="actions">
+      <a class="btn primary" href="https://openware-project.github.io/openware-mhp50/emulator/">Открыть эмулятор</a>
+      <a class="btn" href="https://openware-project.github.io/openware-mhp50/app/?demo=idle">Демо приложения</a>
+      <a class="btn" href="https://github.com/openware-project/openware-mhp50/releases">Скачать прошивку</a>
+      <a class="btn" href="https://openware-project.github.io/openware-mhp50/app/">Открыть приложение</a>
+    </div>
+    <p class="more"><a href="https://github.com/openware-project/openware-mhp50#install">Как установить</a> ·
+      <a href="https://github.com/openware-project/openware-mhp50">Исходники на GitHub</a> ·
+      <a href="mhp50.html">Внутри плитки</a></p>
+  </div>
+  <figure class="screens">
+    <img src="../img/mhp50-run.png" width="640" height="320" alt="Экран плитки: идёт профиль оплавления, 215 °C, план пунктиром и измерение поверх него">
+    <img src="../img/mhp50-list.png" width="640" height="320" alt="Экран плитки: список профилей нагрева на диске">
+  </figure>
+</section>
+
+<section class="devices" id="devices">
+  <h2>Что работает</h2>
+  <p>Каждое устройство в сравнении со штатной прошивкой Miniware. Нажмите на ответ, чтобы увидеть подробности.</p>
+  <table class="matrix">
+    <thead>
+      <tr><th>Устрой&shy;ство</th><th>Пари&shy;тет со штатной про&shy;шив&shy;кой</th><th>Прило&shy;жение для телефона</th><th>Управ&shy;ление по USB</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row"><a href="#ts1c">Стан&shy;ция и па&shy;яль&shy;ник TS1C</a></th>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-parity">Да</button>
+          <div class="tip" id="tip-ts1c-parity" popover><strong>TS1C · Паритет со штатной прошивкой</strong>
+            <p>Станция и паяльник говорят по собственному радиопротоколу, и это сделано намеренно: на обоих стоит эта прошивка.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-app">Да</button>
+          <div class="tip" id="tip-ts1c-app" popover><strong>TS1C · Приложение для телефона</strong>
+            <p>На месте станции: её экраны и настройки, включение и выключение нагрева, страница PD паяльника.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-usb">SCPI, полное управ&shy;ление</button>
+          <div class="tip" id="tip-ts1c-usb" popover><strong>TS1C · Управление по USB</strong>
+            <p>Паяльник: телеметрия, PD, уставка, включение и выключение нагрева, ожидание, форсаж, настройки, кнопка на рукоятке; те же команды по Bluetooth. Станция: включение и выключение нагрева, все настройки, её экран в виде картинки, последние показания её паяльника, её кнопки, энкодер и датчик дока. Оба: журнал, запись о сбое, прошивка без кнопок. <a href="scpi.html">Команды</a>.</p></div></td>
+      </tr>
+      <tr>
+        <th scope="row"><a href="#mhp50">Плитка MHP50</a></th>
+        <td><button class="st part" type="button" popovertarget="tip-mhp50-parity">Почти</button>
+          <div class="tip" id="tip-mhp50-parity" popover><strong>MHP50 · Паритет со штатной прошивкой</strong>
+            <p>Адаптеры-паяльники греют, но этот путь ни разу не запускался на настоящем адаптере; USB PD до 20&nbsp;В, у штатной — до 28&nbsp;В; собственное приложение Miniware не подключается. Плитки греют штатным регулятором и штатными защитами; проверено только на BS50_1.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-mhp50-app">Да</button>
+          <div class="tip" id="tip-mhp50-app" popover><strong>MHP50 · Приложение для телефона</strong>
+            <p>Температура, уставка и мощность, запуск и остановка, пресеты, план на фоне измерения, контракт PD, редактор профилей, файлы на плитке, настройки.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-mhp50-usb">SCPI, полное управ&shy;ление</button>
+          <div class="tip" id="tip-mhp50-usb" popover><strong>MHP50 · Управление по USB</strong>
+            <p>Телеметрия, уставка, нагрев, профили, настройки, нажатия кнопок, файлы на диске плитки, журнал, USB PD, прошивка без кнопок. Режим диска для копирования файлов. <a href="scpi.html">Команды</a>.</p></div></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="notes">
+  <div>
+    <h3>Попробуйте до прошивки</h3>
+    <p>Каждый эмулятор — это сама прошивка, собранная для WebAssembly и вставленная в рисунок устройства: экран
+      рисует тот же код на C, который управляет панелью, кнопки читаются так, как их читает устройство, а остальное —
+      модель, так что ничего не нагревается. <a href="emulators.html">Как они устроены</a>.</p>
+  </div>
+  <div>
+    <h3>Приложения для телефона</h3>
+    <p>Веб-страницы, которые говорят с устройством по Web Bluetooth: Chrome на Android и на компьютерах, ничего
+      устанавливать не нужно. На iPhone откройте их в <a href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">Bluefy</a>:
+      в Safari нет Web Bluetooth.</p>
+  </div>
+</section>
+
+<section class="vote" id="vote">
+  <h2>Какое устройство дальше?</h2>
+  <p>Голосуйте 👍 под задачей устройства на GitHub. Каждое из них уже в продаже, обновляется владельцем
+    по USB и пока не имеет открытой прошивки.</p>
+  <ul class="poll" id="poll">
+    <li data-issue="1"><a href="https://github.com/openware-project/openware-project.github.io/issues/1">TS1M</a> <span class="what">мини-паяльная станция USB-C/DC для рукояток 245/210/115</span></li>
+    <li data-issue="2"><a href="https://github.com/openware-project/openware-project.github.io/issues/2">TS21</a> <span class="what">прецизионный паяльник USB-C на 100 Вт (жала C210)</span></li>
+    <li data-issue="3"><a href="https://github.com/openware-project/openware-project.github.io/issues/3">AirGo 140</a> <span class="what">термовоздушный фен USB-C размером с ручку</span></li>
+    <li data-issue="4"><a href="https://github.com/openware-project/openware-project.github.io/issues/4">MDP-P906</a> <span class="what">модуль настольного блока питания на 300 Вт</span></li>
+    <li data-issue="5"><a href="https://github.com/openware-project/openware-project.github.io/issues/5">MDP-P905</a> <span class="what">карманный модуль настольного блока питания на 90 Вт</span></li>
+    <li data-issue="6"><a href="https://github.com/openware-project/openware-project.github.io/issues/6">MDP-M01</a> <span class="what">беспроводной дисплей и контроллер для модулей MDP</span></li>
+    <li data-issue="7"><a href="https://github.com/openware-project/openware-project.github.io/issues/7">MDP-L1060</a> <span class="what">электронная нагрузка постоянного тока 60 В / 10 А / 100 Вт</span></li>
+    <li data-issue="8"><a href="https://github.com/openware-project/openware-project.github.io/issues/8">DT71</a> <span class="what">пинцет-LCR-метр</span></li>
+    <li data-issue="9"><a href="https://github.com/openware-project/openware-project.github.io/issues/9">ES15S</a> <span class="what">электрическая отвёртка с управлением движением</span></li>
+  </ul>
+  <p class="more">Другое устройство? <a href="https://github.com/openware-project/openware-project.github.io/issues/new">Предложите его в задаче</a>.</p>
+</section>
+
+<section class="donate" id="donate">
+  <h2>Пожертвования</h2>
+  <p>Пожертвования идут на новые устройства. Я обязуюсь потратить каждое пожертвование на новые устройства Miniware, для которых буду писать прошивку.</p>
+  <p>Чтобы пожертвовать на конкретное устройство, напишите на <a href="mailto:openware@vvzvlad.xyz">openware@vvzvlad.xyz</a>.</p>
+  <dl class="wallets">
+    <div><dt>Bitcoin</dt><dd><code>bc1qs2lhj2s3pdmjyqu3jvem79mrxnnenj46fvnx4m</code></dd></div>
+    <div><dt>Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base</dt><dd><code>0xcc8338f70068A5dE88D210854D6dD0842c49F77B</code></dd></div>
+    <div><dt>Tron</dt><dd><code>TVkqLBcBjaxiUHsoRDSDJPVXMwN4WHTi4v</code></dd></div>
+    <div><dt>Solana</dt><dd><code>5sAzocjoovuBgu4PUxDf5GDRACMg45uEnaDh1XK7Y4Vr</code></dd></div>
+    <div><dt>TON</dt><dd><code>UQDbLSkeimghTQpKmDXE2Ae1P0J_v2VZERPq-RwvZOOwAj2Z</code></dd></div>
+    <div><dt>Litecoin</dt><dd><code>ltc1q4k4j84jttsnc40qx69jzwt7d0zyzdrqv8gdhxs</code></dd></div>
+  </dl>
+  <p class="more">Токены в этих сетях, например USDT и USDC, приходят на те же адреса.</p>
+</section>
+
+</main>
+
+<footer>
+  <a href="https://github.com/openware-project">github.com/openware-project</a> · лицензия MIT
+</footer>
+
+</body>
+</html>

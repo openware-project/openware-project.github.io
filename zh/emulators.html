@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模拟器的工作原理 — OpenWare</title>
+<meta name="description" content="OpenWare 模拟器就是设备固件本身，在硬件模型之上编译为 WebAssembly：TS1C 焊台和 MHP50 加热台如何在浏览器中运行。">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+  <a href="emulators.html">模拟器</a>
+  <a href="scpi.html">命令</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../emulators.html" lang="en">EN</a><a href="../ru/emulators.html" lang="ru">RU</a><a href="emulators.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>模拟器的工作原理</h1>
+<p class="lead">每个模拟器就是设备的固件本身，用 Emscripten 编译为 WebAssembly，放进设备的图画中。界面——每次按键的作用、屏幕上的每个像素、菜单和设置——与设备上运行的是同一份 C 代码。它下面是硬件模型：固件通信的芯片，以及它加热的烙铁或加热台，所以不会发热。每个模拟器都是一个 HTML 文件，也可以从磁盘直接打开。</p>
+
+<div class="links">
+  <a class="btn primary" href="https://openware-project.github.io/openware-ts1c/emulator/">TS1C 焊台模拟器</a>
+  <a class="btn primary" href="https://openware-project.github.io/openware-mhp50/emulator/">MHP50 加热台模拟器</a>
+</div>
+
+<p>两者的构建方式不同。焊台的模拟器模拟微控制器的寄存器，因此固件一直运行到中断处理程序。加热台的模拟器则在高一层模拟固件的驱动程序，因为它的主循环从不返回。</p>
+
+<h2>TS1C 焊台</h2>
+<p>在 <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c</a> 中运行 <code>make emulator</code>，会根据焊台的界面代码
+  ——<code>ui_station.c</code>、<code>home_station.c</code>、<code>settings_station.c</code>、<code>oled.c</code>，以及字体、标志、二维码和版本号——在 <code>tools/emulator/proto.c</code> 中的模型之上，构建出
+  <code>web/emulator/index.html</code>。</p>
+
+<h3>真正运行的部分</h3>
+<ul>
+  <li>启动时运行 <code>ui_station_init()</code>，模型时间每毫秒运行一次 <code>ui_station_poll()</code>，只要固件保持该定时器及其中断开启，就在 PA5/PA6 的相位上运行编码器定时器的中断处理程序；一次咔嗒是 4&nbsp;ms 的相位。</li>
+  <li>按键 A 和 B 是 PA0 和 PA1 上的电平，因此消抖、长按、按住时的连续步进以及从睡眠中唤醒都是固件自己的。</li>
+  <li>蓝牙协议栈的时钟是模型时间，以 625&nbsp;µs 为一拍。</li>
+</ul>
+
+<h3>寄存器</h3>
+<p>固件按地址写 CH579 的寄存器。构建时会改写 WCH 的寄存器头文件，使每个
+  0x4000xxxx 地址都变成一个 64&nbsp;KB 缓冲区内的偏移量；若按原样寻址，页面需要一个 GB 的内存。一个包含在每个文件中的小型覆盖头文件，把 SPI0 的数据寄存器和标志寄存器变成对 SSD1306 模型的调用：它从端口 B 取得 D/C 和 CS，并保存显示开关状态、对比度、列和页窗口以及像素。固件自己定义的少数几个地址——中断使能寄存器、Miniware 引导程序的版本、设置记录、版本字符串指针——各有自己的缓冲区。</p>
+
+<h3>焊台周围的模型</h3>
+<ul>
+  <li>设置页保存在 RAM 中，所以每次加载页面都是一台没有自己烙铁的新焊台。</li>
+  <li>配对按结果来模拟：放进充电座的烙铁会被检查，8&nbsp;s 后若已连接，它就成为焊台自己的烙铁。充电座的供电及检查时的断电、其他烙铁和 45&nbsp;s 的搜索都不模拟；充电座传感器由页面说了算。</li>
+  <li>USB&nbsp;PD 是作者的充电器：12&nbsp;V 3&nbsp;A 的协议和 2800&nbsp;mA 的充电座预算。</li>
+  <li>蜂鸣器通过 WebAudio 发声，每声 4&nbsp;kHz、100&nbsp;ms，前提是浏览器在首次输入之后允许发声。固件的日志打印在图片下方。</li>
+</ul>
+
+<h3>烙铁</h3>
+<p>烙铁的模型取代了蓝牙代码。焊台在烙铁开机并获准后 1.5&nbsp;s 与它连接，先把充电座指令字和设置写给自己的烙铁，然后每 420&nbsp;ms 读取一次遥测。连接在焊台断开或烙铁关机时结束，此后烙铁忘掉充电座指令字并停止加热。</p>
+<ul>
+  <li>烙铁头：1.7&nbsp;J/K，向 25&nbsp;°C 的房间散热 0.018&nbsp;W/K——在 280&nbsp;°C 附近以 2.5–2.9&nbsp;°C/s 降温，与真实烙铁的台架日志一致。调节器给出的损耗为设定温度处的损耗，再加上低于设定温度每度 2&nbsp;W。</li>
+  <li>离开充电座时，它由超级电容加热，最高到 12.2&nbsp;V 节点上的 V²/R，即 35.5&nbsp;W，超级电容输出不超过 9.96&nbsp;A。在 12&nbsp;V 带预算的充电座上，按固件的计算方式先充电，加热器得到其余部分：2800&nbsp;mA 预算中的 19.2&nbsp;W。</li>
+  <li>超级电容：750&nbsp;F，在 2.6 到 4.1&nbsp;V 之间，从 3.7&nbsp;V 开始，两个方向各有 90&nbsp;% 的变换器；低于 2.6&nbsp;V 时加热关闭。烙铁保持供电的方式与它的固件相同：在充电座上或已连接，否则
+    7&nbsp;s 后关机。</li>
+  <li>离开充电座时按住手柄按钮超过 0.5&nbsp;s 就是增强；LED 跟随烙铁的固件。</li>
+  <li>模型中没有的：加热器限流器的各档、充电座给触点供电前的 2.5&nbsp;s、
+    5&nbsp;V 下最初的 2&nbsp;s、低电量规则、从手机发起的待机。</li>
+</ul>
+
+<h3>页面</h3>
+<p>焊台根据照片用 SVG 和 CSS 绘制。屏幕是一块 128 × 64 的画布，恰好放大 4 倍，第 0–15 行为黄色，第 16–63 行为青色，两者之间有一条暗带；固件关闭面板时为暗色，对比度低时更暗。编码器可用鼠标滚轮、绕它拖动、− 和 + 键或方向键转动；A 和 B 接受点击、触摸或键盘上的 A 和 B 键。烙铁根据作者的照片绘制，点击即可拿起或放回充电座，手指按在它的按钮上时，按钮就保持按下。</p>
+
+<h2>MHP50 加热台</h2>
+<p>在 <a href="https://github.com/openware-project/openware-mhp50">openware-mhp50</a> 中运行 <code>make emulator</code>，会根据加热台自己的界面构建出
+  <code>docs/emulator/index.html</code>：<code>main.c</code>（每次按键的作用和屏幕上的每个字）、<code>screen.c</code> 和 <code>lcd.c</code>（绘制）、字体、<code>chart.c</code>、
+  <code>profile.c</code> 和 <code>settings.c</code>，在 <code>tools/proto/proto.c</code> 中的加热台桩程序之上。</p>
+
+<h3>运行一个永不返回的循环</h3>
+<p>构成界面的一切都是 <code>main.c</code> 内部的 <code>static</code>，所以模拟器把该文件当作文本包含进来，而不是链接。它的 <code>main()</code> 被改名并只运行一次：它自己的初始化会运行，而它的无限循环的第一遍通过桩程序中的 <code>longjmp</code> 离开。此后页面每次调用该循环的一遍，这是模拟器唯一重复执行的 <code>main.c</code> 部分：浏览器无法从 <code>for (;;)</code> 中返回，而 WebAssembly 也没有可以在其中离开它的协程。</p>
+
+<h3>模型</h3>
+<ul>
+  <li><strong>面板</strong>：桩程序读取绘制代码写出的 ST7735 命令流——列窗口和行窗口、内存写入和像素——写入页面绘制到屏幕上的 RGB565 帧缓冲区。同一个桩程序还绘制项目页面上的屏幕图片。</li>
+  <li><strong>按键</strong>：固件的按键驱动用 WebAssembly 没有的指令屏蔽中断，所以它的状态机连同时序在模型中重做了一遍：每 15&nbsp;ms 读取一次，两次读取算一次按下，
+    700&nbsp;ms 报告为按住。页面只说明哪个按键被按下。</li>
+  <li><strong>加热台</strong>：BS50 加热头，26&nbsp;V 的 DC 插口，没有 USB&nbsp;PD，一个会应答的倾斜传感器，没有任何会触发的保护。温度来自一个响应加热器和风扇的惯性模型：它最多以 1.5&nbsp;°C/s 上升，越热越慢，开风扇时向房间散热更快。这里的调节器是桩程序，所以模型直接追赶目标：屏幕显示的是加热台的滞后，而不是固件的 PID。</li>
+  <li><strong>磁盘</strong>：仓库中的曲线嵌入页面，由固件真正的曲线解析器解析，另加一个无法解析的文件。没有电脑，没有 USB
+    卷，也没有运行日志。</li>
+</ul>
+<p>页面绘制加热台的机身、玻璃、灯带和两侧的两个按键。</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT 许可证
+</footer>
+
+</body>
+</html>

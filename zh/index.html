@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenWare — Miniware 硬件的开源固件</title>
+<meta name="description" content="OpenWare 重写了 Miniware 优秀硬件上糟糕的固件：TS1C 无线焊台与烙铁、MHP50 迷你加热台。从零编写，MIT 许可证，可在浏览器中试用。">
+<link rel="stylesheet" href="../style.css">
+<script src="../poll.js" defer></script>
+</head>
+<body>
+
+<header class="hero">
+  <nav class="lang" aria-label="语言"><a href="../" lang="en">EN</a><a href="../ru/" lang="ru">RU</a><a href="./" aria-current="page">中文</a></nav>
+  <img class="logo" src="../img/logo.svg" alt="OpenWare" width="480" height="162">
+  <h1>重写 Miniware 优秀硬件上糟糕的固件</h1>
+  <p class="lead">为 Miniware 焊接工具编写的替代固件，从零开始，以 MIT 许可证开源。刷入之前，每个界面都可以先在浏览器中试用，原厂固件也可以通过
+    Miniware 自己的升级工具刷回去。</p>
+  <nav class="jump">
+    <a href="#ts1c">TS1C 焊台</a>
+    <a href="#mhp50">MHP50 加热台</a>
+  <a href="#devices">已支持的功能</a>
+  <a href="#vote">投票</a>
+  <a href="#donate">捐赠</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="project" id="ts1c">
+  <div class="text">
+    <p class="repo">openware-ts1c</p>
+    <h2>TS1C 无线焊台与烙铁</h2>
+    <p>底座焊台和烙铁两者的固件。</p>
+    <ul>
+      <li>烙铁可用任何 5&nbsp;V 充电器充电，无论是否支持 PD；在 9–12&nbsp;V 的 USB&nbsp;PD 下直接由线缆供电加热。</li>
+  <li>焊台可使用任何 USB-C 电源，并把放进充电座的烙铁当作自己的烙铁：无需任何按键操作。</li>
+  <li>七个主屏幕，从大号数字到实时显示烙铁功率流向的示意图。</li>
+  <li>浏览器中的手机应用通过蓝牙代替焊台。</li>
+    </ul>
+    <div class="actions">
+      <a class="btn primary" href="https://openware-project.github.io/openware-ts1c/emulator/">试用模拟器</a>
+  <a class="btn" href="https://openware-project.github.io/openware-ts1c/?demo=heat">试用应用演示</a>
+  <a class="btn" href="https://github.com/openware-project/openware-ts1c/releases">下载固件</a>
+  <a class="btn" href="https://openware-project.github.io/openware-ts1c/">打开应用</a>
+    </div>
+    <p class="more"><a href="https://github.com/openware-project/openware-ts1c#install">安装方法</a> ·
+      <a href="https://github.com/openware-project/openware-ts1c">GitHub 源码</a> ·
+      内部结构：<a href="ts1c-station.html">焊台</a>、<a href="ts1c-iron.html">烙铁</a></p>
+  </div>
+  <figure class="screens">
+    <img src="../img/ts1c-flow.png" width="512" height="256" alt="焊台屏幕 Power flow：烙铁头 299 °C，READY，由超级电容供电加热">
+    <img src="../img/ts1c-dial.png" width="512" height="256" alt="焊台屏幕 Dial：加热到 300 °C，烙铁头 237 °C">
+  </figure>
+</section>
+
+<section class="project" id="mhp50">
+  <div class="text">
+    <p class="repo">openware-mhp50 <span class="tag">早期</span></p>
+    <h2>MHP50 迷你加热台</h2>
+    <p>按加热曲线进行回流焊：加热台自带 USB 磁盘上的 G-code 文本文件。</p>
+    <ul>
+      <li>最多十六条曲线，每条是一组步骤，各有自己的时间和容差，并在过程中控制风扇、RGB LED 和蜂鸣器。</li>
+  <li>运行时把计划曲线画在实测温度之上，并每秒写入 <code>RUNLOG.TXT</code>。</li>
+  <li>取用最高功率的 USB&nbsp;PD 档位，最高 20&nbsp;V；之后插入的 DC 插头无需重启即可接管。</li>
+  <li>蓝牙手机应用，带预设、设置和编辑器，编辑时会画出曲线的计划。</li>
+    </ul>
+    <div class="actions">
+      <a class="btn primary" href="https://openware-project.github.io/openware-mhp50/emulator/">试用模拟器</a>
+  <a class="btn" href="https://openware-project.github.io/openware-mhp50/app/?demo=idle">试用应用演示</a>
+  <a class="btn" href="https://github.com/openware-project/openware-mhp50/releases">下载固件</a>
+  <a class="btn" href="https://openware-project.github.io/openware-mhp50/app/">打开应用</a>
+    </div>
+    <p class="more"><a href="https://github.com/openware-project/openware-mhp50#install">安装方法</a> ·
+      <a href="https://github.com/openware-project/openware-mhp50">GitHub 源码</a> ·
+      <a href="mhp50.html">加热台内部结构</a></p>
+  </div>
+  <figure class="screens">
+    <img src="../img/mhp50-run.png" width="640" height="320" alt="加热台屏幕：正在运行回流焊曲线，215 °C，计划为虚线，实测曲线叠在其上">
+    <img src="../img/mhp50-list.png" width="640" height="320" alt="加热台屏幕：磁盘上的加热曲线列表">
+  </figure>
+</section>
+
+<section class="devices" id="devices">
+  <h2>已支持的功能</h2>
+  <p>每台设备与 Miniware 原厂固件的对比。点按答案查看详情。</p>
+  <table class="matrix">
+    <thead>
+      <tr><th>设备</th><th>与原厂固件对等</th><th>手机应用</th><th>USB 控制</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row"><a href="#ts1c">TS1C 焊台与烙铁</a></th><td><button class="st yes" type="button" popovertarget="tip-ts1c-parity">是</button>
+          <div class="tip" id="tip-ts1c-parity" popover><strong>TS1C · 与原厂固件对等</strong>
+  <p>焊台和烙铁使用自己的无线协议，这是有意为之：两者运行的都是这套固件。</p></div></td><td><button class="st yes" type="button" popovertarget="tip-ts1c-app">是</button>
+          <div class="tip" id="tip-ts1c-app" popover><strong>TS1C · 手机应用</strong>
+  <p>代替焊台：它的屏幕和设置、加热的开关、烙铁的 PD 页面。</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-usb">SCPI，完全控制</button>
+          <div class="tip" id="tip-ts1c-usb" popover><strong>TS1C · USB 控制</strong>
+  <p>烙铁：遥测、PD、设定温度、加热的开关、待机、增强、设置、手柄上的按钮；同样的命令也可通过蓝牙使用。焊台：加热的开关、所有设置、以图片形式给出的屏幕、其烙铁最近一次的读数、它的按键、编码器和充电座传感器。两者：日志、崩溃记录、无需按键刷写固件。<a href="scpi.html">命令列表</a>。</p></div></td>
+      </tr>
+      <tr>
+        <th scope="row"><a href="#mhp50">MHP50 加热台</a></th><td><button class="st part" type="button" popovertarget="tip-mhp50-parity">基本</button>
+          <div class="tip" id="tip-mhp50-parity" popover><strong>MHP50 · 与原厂固件对等</strong>
+  <p>烙铁适配头可以加热，但这条路径从未在真正的适配头上运行过；USB PD 最高 20&nbsp;V，原厂最高 28&nbsp;V；Miniware 自己的应用无法连接。加热台使用原厂的调节器和保护；仅在 BS50_1 上测试过。</p></div></td><td><button class="st yes" type="button" popovertarget="tip-mhp50-app">是</button>
+          <div class="tip" id="tip-mhp50-app" popover><strong>MHP50 · 手机应用</strong>
+  <p>温度、设定温度和功率，启动和停止，预设，计划曲线与实测对照，PD 协议，曲线编辑器，加热台上的文件，设置。</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-mhp50-usb">SCPI，完全控制</button>
+          <div class="tip" id="tip-mhp50-usb" popover><strong>MHP50 · USB 控制</strong>
+  <p>遥测、设定温度、加热、曲线、设置、按键、加热台磁盘上的文件、日志、USB PD、无需按键刷写固件。还有用于复制文件的磁盘模式。<a href="scpi.html">命令列表</a>。</p></div></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="notes">
+  <div>
+    <h3>刷机前先试用</h3>
+    <p>每个模拟器就是固件本身，编译为 WebAssembly 并放进设备的图画中：屏幕由驱动面板的同一份 C
+      代码绘制，按键的读取方式与设备相同，其余部分是模型，所以不会发热。<a href="emulators.html">工作原理</a>。</p>
+  </div>
+  <div>
+    <h3>手机应用</h3>
+    <p>通过 Web Bluetooth 与设备通信的网页：Android 和电脑上的 Chrome，无需安装。在 iPhone 上请用 <a href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">Bluefy</a> 打开：
+      Safari 不支持 Web Bluetooth。</p>
+  </div>
+</section>
+
+<section class="vote" id="vote">
+  <h2>下一个做哪款设备？</h2>
+  <p>在 GitHub 上给设备的 issue 点 👍 投票。它们都已在售，通过 USB 从所有者处获取固件，目前都还没有开源固件。</p>
+  <ul class="poll" id="poll">
+    <li data-issue="1"><a href="https://github.com/openware-project/openware-project.github.io/issues/1">TS1M</a> <span class="what">适用于 245/210/115 手柄的 USB-C/DC 迷你焊台</span></li>
+    <li data-issue="2"><a href="https://github.com/openware-project/openware-project.github.io/issues/2">TS21</a> <span class="what">100 W USB-C 精密烙铁（C210 烙铁头）</span></li>
+    <li data-issue="3"><a href="https://github.com/openware-project/openware-project.github.io/issues/3">AirGo 140</a> <span class="what">笔形 USB-C 热风枪</span></li>
+    <li data-issue="4"><a href="https://github.com/openware-project/openware-project.github.io/issues/4">MDP-P906</a> <span class="what">300 W 台式电源模块</span></li>
+    <li data-issue="5"><a href="https://github.com/openware-project/openware-project.github.io/issues/5">MDP-P905</a> <span class="what">90 W 口袋式台式电源模块</span></li>
+    <li data-issue="6"><a href="https://github.com/openware-project/openware-project.github.io/issues/6">MDP-M01</a> <span class="what">MDP 模块的无线显示屏与控制器</span></li>
+    <li data-issue="7"><a href="https://github.com/openware-project/openware-project.github.io/issues/7">MDP-L1060</a> <span class="what">60 V / 10 A / 100 W 直流电子负载</span></li>
+    <li data-issue="8"><a href="https://github.com/openware-project/openware-project.github.io/issues/8">DT71</a> <span class="what">LCR 表镊子</span></li>
+    <li data-issue="9"><a href="https://github.com/openware-project/openware-project.github.io/issues/9">ES15S</a> <span class="what">运动控制电动螺丝刀</span></li>
+  </ul>
+  <p class="more">其他设备？<a href="https://github.com/openware-project/openware-project.github.io/issues/new">在 issue 中提出</a>。</p>
+</section>
+
+<section class="donate" id="donate">
+  <h2>捐赠</h2>
+  <p>捐赠用于购买新设备。我承诺把每一笔捐赠都花在新的 Miniware 设备上，为它们编写固件。</p>
+  <p>如需为某款特定设备捐赠，请写信至 <a href="mailto:openware@vvzvlad.xyz">openware@vvzvlad.xyz</a>。</p>
+  <dl class="wallets">
+    <div><dt>Bitcoin</dt><dd><code>bc1qs2lhj2s3pdmjyqu3jvem79mrxnnenj46fvnx4m</code></dd></div>
+    <div><dt>Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base</dt><dd><code>0xcc8338f70068A5dE88D210854D6dD0842c49F77B</code></dd></div>
+    <div><dt>Tron</dt><dd><code>TVkqLBcBjaxiUHsoRDSDJPVXMwN4WHTi4v</code></dd></div>
+    <div><dt>Solana</dt><dd><code>5sAzocjoovuBgu4PUxDf5GDRACMg45uEnaDh1XK7Y4Vr</code></dd></div>
+    <div><dt>TON</dt><dd><code>UQDbLSkeimghTQpKmDXE2Ae1P0J_v2VZERPq-RwvZOOwAj2Z</code></dd></div>
+    <div><dt>Litecoin</dt><dd><code>ltc1q4k4j84jttsnc40qx69jzwt7d0zyzdrqv8gdhxs</code></dd></div>
+  </dl>
+  <p class="more">这些网络上的代币，例如 USDT 和 USDC，发送到相同的地址。</p>
+</section>
+
+</main>
+
+<footer>
+  <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT 许可证
+</footer>
+
+</body>
+</html>

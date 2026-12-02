@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MHP50 迷你加热台内部结构 — OpenWare</title>
+<meta name="description" content="Miniware MHP50 迷你加热台的内部有什么，以及 OpenWare 固件如何驱动它：框图、芯片、供电、加热、传感器、引脚表。">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+  <a href="emulators.html">模拟器</a>
+  <a href="scpi.html">命令</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../mhp50.html" lang="en">EN</a><a href="../ru/mhp50.html" lang="ru">RU</a><a href="mhp50.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>MHP50 迷你加热台：内部结构</h1>
+<p class="lead">MHP50 是一块 50 × 50 mm 的加热板，配一个小型控制器。加热板本身是可更换的加热头；控制器从 DC 插口或支持 USB&nbsp;PD 的 USB-C 取电。本页是
+  <a href="https://github.com/openware-project/openware-mhp50">openware-mhp50</a> 固件对它所驱动的硬件的了解。</p>
+
+<p>本项目中没有人逐线追踪过这块板子。下面的一切来自原厂固件的行为、闪存转储、作者加热台上的测量，以及其他人在
+  <a href="https://github.com/Ralim/IronOS/issues/1872">IronOS 关于 MHP50 的讨论</a>中的发现。所以请把它读作根据固件行为推断的加热台工作方式，而不是原理图。每一条事实都会注明出处：</p>
+
+<div class="legend">
+  <div><span class="src m">实测</span> 在作者的加热台上用这套固件、转储或台式电源验证过</div>
+  <div><span class="src c">原厂代码</span> 在反汇编的原厂固件（APP V3.02）中看到，未在硬件上确认</div>
+  <div><span class="src t">IronOS 讨论帖</span> 他人在 IronOS 讨论中发现，我们未验证</div>
+  <div><span class="src h">推测</span> 我们自己的解释，上面没有任何东西可以证明</div>
+</div>
+
+<h3>板子的照片</h3>
+<p>Miniware 没有 MHP50 的 FCC 申报，所以没有它内部的实验室照片。现有的照片在
+  <a href="https://github.com/Ralim/IronOS/issues/1872">IronOS 讨论</a>的第一个帖子中，由 SimGas 发布：打开的控制器及其板子的两面，版本 V0.7A。在同一个帖子中，danielkurek 追踪了微控制器的大部分引脚。</p>
+
+<h2>框图</h2>
+<div class="diagram"><a href="../img/mhp50.svg"><img src="../img/mhp50.svg" width="1400" height="1111" alt="MHP50 框图：中间是 CH32F208 微控制器；上方通过带标注的总线连接显示屏、闪存、传感器和执行器；左侧是带开关的电源输入、PD 芯片和逻辑供电；右侧是加热器驱动和可更换加热头"></a></div>
+<p>引脚和总线与固件驱动它们的方式一致。加热器、它的热电偶、一个热敏电阻和一颗识别芯片都位于可更换加热头中。</p>
+
+<h2>微控制器</h2>
+<p>WCH <strong>CH32F208WBU6</strong>：同一颗芯片上带蓝牙 LE 无线电的 Cortex-M3，QFN68 封装，
+  480&nbsp;KB 闪存和 64&nbsp;KB RAM <span class="src c">原厂代码</span> <span class="src t">IronOS 讨论帖</span>。
+  32&nbsp;MHz 晶振和 PLL 使内核运行在 96&nbsp;MHz；低速晶振未启用，时钟和无线电定时器由内部 RC 振荡器提供 <span class="src c">原厂代码</span>。</p>
+<ul>
+  <li>看门狗是硬件看门狗：每次复位都会启动，且无法关闭。读保护已关闭，
+    SWD 是开放的 <span class="src m">实测</span>。</li>
+  <li>ADC 参考电压约为 3.0&nbsp;V，而不是 3.3：原厂固件按 3.3 计算，读出的输入电压偏高 10&nbsp;% <span class="src m">实测</span>。</li>
+  <li>闪存的前 64&nbsp;KB 存放 Miniware 引导程序，这套固件从不触碰它，并通过它安装。它的镜像对每颗芯片都是唯一的：0x0800FFF0 处的 12 个字节是混入的芯片 UID
+    <span class="src m">实测</span>。OpenWare 引导程序位于 0x08010000（8&nbsp;KB），应用程序在其后，设置放在单独的一页中，更新不会覆盖它。</li>
+</ul>
+
+<h2>启动过程</h2>
+<div class="diagram"><a href="../img/mhp50-boot.svg"><img src="../img/mhp50-boot.svg" width="1400" height="1187" alt="MHP50 启动图：复位后 Miniware 引导程序检查按键 A、防伪芯片和栈字，然后跳转到 OpenWare 引导程序，由它启动 OpenWare 应用或停留；应用与引导程序通过 USB 互相写入，Miniware USB 磁盘只写一次以及回退时写入；右侧是带大小的闪存分区图和复位后保留的 RAM 区域；下方是原厂启动链"></a></div>
+<p>两个引导程序和一个应用程序。每次复位后，Miniware 引导程序先运行：按住按键 A 会打开它的 USB 磁盘
+  <code>MHP50_DFU</code>；否则它检查防伪芯片，如果 0x08010000 处的第一个字（它检查的唯一一个字）看起来像栈指针，就跳转到那里 <span class="src c">原厂代码</span>。那就是 OpenWare 引导程序。当应用程序要求它停留、看门狗复位之后或应用程序无效时，它会停留，其他情况则启动应用程序。</p>
+<ul>
+  <li><strong>更新通过 USB 进行，无需按键</strong>：引导程序写入应用程序（<code>make flash</code>），应用程序写入引导程序（<code>make flash-loader</code>）<span class="src m">实测</span>。各方只写对方的窗口，先擦除它的第一页，最后写入使其可启动的字，所以中途中断的写入会留下一个无法启动的镜像：应用程序停留在引导程序中，而损坏的引导程序会让下一次复位进入
+    Miniware 磁盘。</li>
+  <li><strong>Miniware 磁盘</strong>在原厂加热台上一次性安装 OpenWare 引导程序，连同应用程序放在同一个 HEX 中，也是回退的途径 <span class="src m">实测</span>。它不会写入 0x08010000 以下的任何内容，所以用这种方法无法擦除 Miniware 引导程序 <span class="src c">原厂代码</span>。</li>
+  <li><strong>崩溃或卡死</strong>会进入引导程序：崩溃时留下一条记录，其中有出错指令的地址，卡死则由看门狗在 11.8&nbsp;s 后带回。加热器最先关闭：台式电源上的 3.67&nbsp;A 在一次采样内降到了 0.01&nbsp;A <span class="src m">实测</span>。</li>
+  <li>未测试：写入引导程序期间断电；下一次复位应该会打开 Miniware 磁盘<span class="src h">推测</span>。</li>
+</ul>
+
+<h2>供电</h2>
+<p>两个输入，各有自己的开关；任何时候只开一个。</p>
+<ul>
+  <li><strong>DC 插口</strong> 5.5 × 2.5&nbsp;mm：电压在 PC3 上读取，开关在 PC6 <span class="src m">实测</span>。</li>
+  <li><strong>USB-C</strong> 支持 USB&nbsp;PD：电压在 PA2，开关在 PC7。协议由
+    <strong>ET7301B</strong>（与 FUSB302 兼容的 PD 芯片）在软件 I²C 总线（PB6/PB7）上协商，中断接在 PB4；固件读出了它的器件 ID 0x81 <span class="src m">实测</span>。PC6 和 PC7 驱动 P 沟道开关是 <span class="src c">原厂代码</span>。</li>
+</ul>
+<p>每个输入的电压都在各自开关之前读取：固件在打开任一开关之前比较 PC3 和 PA2，这两个通道各自变化，台式电源开启时为 3286 和 672，关闭时为 597 和 671
+  <span class="src c">原厂代码</span> <span class="src m">实测</span>。逻辑电源同样取自开关之前的输入：复位后两个开关都关闭，而引导程序和固件已经在运行；DC 电源关闭时，加热台在 DC 开关闭合的情况下继续由 USB-C 供电运行<span class="src c">原厂代码</span> <span class="src m">实测</span>。两个输入为此是如何连接在一起的，则不清楚。</p>
+  <p>固件比较两个输入并打开其中一个开关。原厂固件在上电时只选一次输入，所以之后插入的电源不会被注意到；OpenWare 在运行之外每秒重新选择一次，双向都在台架上验证过 <span class="src m">实测</span>。</p>
+<p>DC 电压的标度在台式电源的两个点上标定，24.0&nbsp;V 和 12.0&nbsp;V：每个
+  ADC 计数 7.2954&nbsp;mV 再加 65&nbsp;mV。现在电源显示 23&nbsp;990 时，加热台读出 23&nbsp;993&nbsp;mV；原厂固件在实际 24.0 时显示 26.3&nbsp;V <span class="src m">实测</span>。据说分压器是
+  18&nbsp;kΩ / 2&nbsp;kΩ <span class="src t">IronOS 讨论帖</span>。</p>
+  <p>加热需要 8&nbsp;V 或更高：来自 DC 插口，或 8&nbsp;V 及以上的 PD 协议；普通的 500&nbsp;mA USB 口不够，加热台会说明。DC 插口的功率上限是一项设置，默认 90&nbsp;W（设为 90 时台式电源测得 87.7–89.0&nbsp;W <span class="src m">实测</span>）；USB&nbsp;PD 时则是协议的功率，设置可以把它限制得更低。在讨论帖中，PC1 和 PC2 很可能给一个 15&nbsp;F 的超级电容充电，它可以在完全没有输入时让微控制器运行 <span class="src t">IronOS 讨论帖</span>；原厂固件在断电和崩溃时拉高 PC1 <span class="src c">原厂代码</span>。</p>
+
+<h2>加热</h2>
+<ul>
+  <li>加热器在可更换加热头中。2 到 10&nbsp;Ω 之间的电阻算作好的加热头；作者的
+    BS50_1 加热头读出 4.33–4.43&nbsp;Ω <span class="src m">实测</span>。</li>
+  <li>功率通过 <strong>PB1</strong> 上的 PWM（TIM3，100&nbsp;kHz）输送，不是持续的，而是以
+    0–5000&nbsp;ms 的脉冲串，中间进行测量 <span class="src c">原厂代码</span>；100&nbsp;kHz 从未用示波器核实过。MOSFET 驱动器是电平转换器后面的 TPS51601A
+    <span class="src t">IronOS 讨论帖</span>。</li>
+  <li>驱动器需要两个使能：<strong>PB13</strong>，脉冲串期间为高；以及 <strong>PD4</strong>，固件每 10&nbsp;ms 翻转一次。卡死的固件会停止翻转，加热器随之自行关闭<span class="src c">原厂代码</span>；不翻转时驱动器没有电源，则是
+    <span class="src t">IronOS 讨论帖</span>。</li>
+  <li>加热器的电阻通过 <strong>PB0</strong> 上的放大器测量，在第一个脉冲串之前的静止时刻以及每个脉冲串之后：PB13 为高和为低各读一次，取其差值。同一个电阻也说明加热头是否存在以及接触是否良好 <span class="src m">实测</span>。</li>
+  <li>功率是占空比 × V² / R，OpenWare 直接由功率上限得到占空比；原厂固件在电流上加了 4&nbsp;%
+    和一个常数，所以它的上限并不是上限。</li>
+  <li>烙铁适配头（SA80、SA115、SA210、SA245）用自己的调节器加热到最高 400&nbsp;°C 的恒定温度，并在烙铁头电阻超出 2–7&nbsp;Ω、传感器开路或短路，或者读数不再随加热上升时停止运行 <span class="src c">原厂代码</span>。<strong>这条路径从未在适配头上运行过</strong>：作者没有适配头，所以它是按原厂固件自己的数值写出的，并用算术与之核对过。</li>
+</ul>
+
+<h2>传感器</h2>
+<div class="table-wrap"><table>
+  <tr><th>对象</th><th>引脚</th><th>方式</th></tr>
+  <tr><td>加热台温度</td><td>PC5</td><td>加热头的热电偶经放大器，ADC 处约 9&nbsp;mV/°C；每种加热头类型一条线性标度，再加冷端。ADC 在 338&nbsp;°C（BS50）到 372&nbsp;°C（AL50_1）时到达量程上限 <span class="src c">原厂代码</span>。它是 K 型热电偶、增益约 220，则是 <span class="src h">推测</span></td></tr>
+  <tr><td>加热头本体、冷端</td><td>PA3</td><td>加热头中的 100&nbsp;kΩ NTC，311 点的表，从 −30 到 125&nbsp;°C；室温下 26.8&nbsp;°C <span class="src m">实测</span></td></tr>
+  <tr><td>加热器电阻</td><td>PB0</td><td>电流放大器，见“加热” <span class="src m">实测</span></td></tr>
+  <tr><td>输入电压</td><td>PC3, PA2</td><td>DC 插口和 USB-C，见“供电” <span class="src m">实测</span></td></tr>
+  <tr><td>倾斜</td><td>I²C PB10/PB11</td><td>SC7A20 加速度计；加热台倾斜超过 30° 时停止加热，已通过实际倾斜验证 <span class="src m">实测</span></td></tr>
+  <tr><td>风扇转速</td><td>PA0</td><td>转速计脉冲；每转多少个脉冲是 <span class="src h">推测</span></td></tr>
+  <tr><td>哪种加热头</td><td>PB12, PA3</td><td>加热台按加热头 1-Wire EEPROM 中的名称识别（AL50、BS50、AL50_1、BS50_1、CP50），名称用由芯片 ROM 编号得出的密钥加密，并用 CRC32 校验；作者的 BS50_1 读取正确 <span class="src m">实测</span>。烙铁适配头按 PA3 上的电压识别</td></tr>
+  <tr><td>芯片温度</td><td>内部</td><td>仅供参考，没有任何保护使用它</td></tr>
+</table></div>
+<p>每个 ADC 通道都是 5 次采样的平均值，没有其他滤波。</p>
+
+<h2>接口与存储</h2>
+<ul>
+  <li><strong>屏幕</strong>：ST7735 彩色 LCD，160 × 80，接在 SPI1 上（CS PA4，D/C PD5，复位 PD6），背光 PWM 在 PA8，
+    20&nbsp;kHz。作者的面板需要把窗口平移 x+1、y+26 <span class="src m">实测</span>。</li>
+  <li><strong>闪存</strong>：W25Q64，8&nbsp;MB，接在同一个 SPI1 上（CS PB14）。两个 2&nbsp;MB 的 FAT 卷：0x200000 处是
+    Miniware 引导程序的磁盘 <code>MHP50_DFU</code>；0x400000 处是加热台自己的磁盘，存放加热曲线<span class="src m">实测</span>。</li>
+  <li><strong>按键</strong>：A 在 PC8，B 在 PC9，按下为低；机壳上就只有这些。上电时按住 A，会使 Miniware 引导程序进入 DFU 磁盘模式 <span class="src m">实测</span>。</li>
+  <li><strong>风扇</strong> PWM 在 PA1（原厂固件为 32&nbsp;kHz），转速计在 PA0；<strong>蜂鸣器</strong>在 PB8，
+    2&nbsp;kHz；<strong>RGB LED</strong> 在 PB15，由 SPI2 和 DMA 送入比特流 <span class="src c">原厂代码</span>。该 LED 是 G-R-B 顺序的 WS2812 则是 <span class="src h">推测</span>。</li>
+  <li><strong>防伪芯片</strong>在主板上的 1-Wire 上，接在 PC0。Miniware 引导程序在每次启动时检查它：闪存某区域和芯片页的 CRC，以及芯片的 UID 和 ROM 编号与其中保存的副本是否一致。不匹配会显示“Not e-Design Product!”并无限重启，芯片不应答时也一样。OpenWare 从不触碰它；写入它会使加热台变砖 <span class="src c">原厂代码</span>。</li>
+  <li><strong>USB-C</strong> 是唯一的数据口：OpenWare 是带文本命令通道的串口（USB 1209:0003），在磁盘模式下，它把曲线卷作为 U 盘借给电脑 <span class="src m">实测</span>。
+    SWD 引到 USB-C 一侧 USB 未使用的 D+/D− 线对上 <span class="src t">IronOS 讨论帖</span>。</li>
+  <li><strong>蓝牙</strong>：OpenWare 的手机应用通过 Nordic UART 服务与加热台通信，使用与 USB 相同的文本命令。原厂固件有自己的服务，可以在加热台上不经确认就启动加热 <span class="src c">原厂代码</span>。</li>
+</ul>
+
+<h2>引脚表</h2>
+<div class="table-wrap"><table>
+  <tr><th>引脚</th><th>连接的内容</th></tr>
+  <tr><td>PA0</td><td>风扇转速计 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA1</td><td>风扇 PWM <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA2</td><td>ADC：USB-C 输入电压 <span class="src m">实测</span></td></tr>
+  <tr><td>PA3</td><td>ADC：加热头热敏电阻；烙铁适配头识别 <span class="src m">实测</span></td></tr>
+  <tr><td>PA4</td><td>屏幕 CS <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA5, PA6, PA7</td><td>SPI1：屏幕和闪存 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA8</td><td>屏幕背光 PWM <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA9, PA10</td><td>未使用；一个未焊接的 LED 和加速度计中断 <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PA11, PA12</td><td>USB D−、D+ <span class="src m">实测</span></td></tr>
+  <tr><td>PA13, PA14</td><td>SWDIO、SWCLK <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PB0</td><td>ADC：加热器电阻 <span class="src m">实测</span></td></tr>
+  <tr><td>PB1</td><td>加热器 PWM <span class="src c">原厂代码</span> <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PB4</td><td>USB-C PD 芯片中断 <span class="src m">实测</span></td></tr>
+  <tr><td>PB6, PB7</td><td>到 USB-C PD 芯片的软件 I²C <span class="src m">实测</span></td></tr>
+  <tr><td>PB8</td><td>蜂鸣器 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB10, PB11</td><td>到加速度计的软件 I²C <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB12</td><td>加热头中的 1-Wire EEPROM，只读 <span class="src m">实测</span></td></tr>
+  <tr><td>PB13</td><td>加热器驱动器使能 <span class="src c">原厂代码</span> <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PB14</td><td>闪存 CS <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB15</td><td>RGB LED <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PC0</td><td>1-Wire 防伪芯片，由 Miniware 引导程序在每次启动时检查；切勿写入 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PC1</td><td>原厂固件在断电时拉高；超级电容 <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PC2</td><td>原厂固件中的一个短脉冲，用途不明 <span class="src h">推测</span></td></tr>
+  <tr><td>PC3</td><td>ADC：DC 输入电压 <span class="src m">实测</span></td></tr>
+  <tr><td>PC5</td><td>ADC：加热台热电偶 <span class="src m">实测</span></td></tr>
+  <tr><td>PC6, PC7</td><td>输入开关：DC、USB-C <span class="src m">实测</span></td></tr>
+  <tr><td>PC8, PC9</td><td>按键 A、B <span class="src m">实测</span></td></tr>
+  <tr><td>PC10</td><td>UART4 TX，1&nbsp;Mbaud，原厂固件的调试输出；此处未使用 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PD4</td><td>加热器驱动器使能，每 10&nbsp;ms 翻转一次 <span class="src c">原厂代码</span> <span class="src t">IronOS 讨论帖</span></td></tr>
+  <tr><td>PD5, PD6</td><td>屏幕 D/C、复位 <span class="src c">原厂代码</span></td></tr>
+</table></div>
+
+<h2>固件如何驱动</h2>
+<ul>
+  <li><strong>调节器保持的是加热速率，而不是温度</strong>：每个周期一次（BS50_1 为 1500&nbsp;ms；原厂固件对 BS50 和 AL50 用 3000&nbsp;ms，对 CP50 锅用 500&nbsp;ms），一个针对速率的 PID 决定其中加热多少毫秒。脉冲串以 100&nbsp;kHz 运行，之间进行电阻测量。在作者的 BS50_1 上，它能把 60&nbsp;°C 和 100&nbsp;°C 保持在 2–3&nbsp;°C 的过冲以内 <span class="src m">实测</span>。</li>
+  <li><strong>频率</strong>：加热器 PWM 100&nbsp;kHz，风扇 32&nbsp;kHz，背光 20&nbsp;kHz，蜂鸣器 2&nbsp;kHz；1&nbsp;ms 的系统节拍，按键每 15&nbsp;ms（700&nbsp;ms 为长按），驱动器使能每 10&nbsp;ms，USB&nbsp;PD 在优先级最低的 1&nbsp;kHz 中断中。</li>
+  <li><strong>加热曲线</strong>是加热台磁盘上的 G-code 文件，最多十六条：包含目标、时间、容差和稳定时间的步骤，以及风扇、LED 和蜂鸣器。加热步骤要等到加热台把目标保持在容差之内才结束；一个步骤如果在计划时间加余量之内仍未达到，就会停止运行。</li>
+  <li><strong>保护</strong>，每一项都会停止加热器并在屏幕上报出自己的名称：没有加热台或热电偶丢失（电阻超出 2–7&nbsp;Ω，或热电偶 ADC 到达量程末端）、倾斜超过 30°、加热头本体超过
+    80&nbsp;°C、输入低于 8&nbsp;V 或 PD 协议丢失、倾斜传感器不应答、加热期间加热头被拔出或更换。卡死的固件由看门狗复位，而加热器已经通过 PD4 关闭。</li>
+  <li>原厂固件做得不好、而这套固件没有重复的地方：没有超时的回流阶段、仅凭一次读数就结束的阶段、对加热台温度没有限制、风扇停转却不会停止加热器、修改设定温度会使加热器关闭 4–5 秒，以及每次启动只选一次输入。</li>
+</ul>
+
+<h2>屏幕</h2>
+<div class="screens-row">
+  <img src="../img/mhp50-run.png" width="640" height="320" alt="正在运行的回流焊曲线：215 °C，计划为虚线，实测曲线叠在其上">
+  <img src="../img/mhp50-list.png" width="640" height="320" alt="主列表：手动加热和磁盘上的曲线">
+</div>
+<p>由固件自己的绘制代码在电脑上绘制，所以就是屏幕上显示的样子。整个界面都在<a href="https://openware-project.github.io/openware-mhp50/emulator/">模拟器</a>中运行；它是如何构建的，见<a href="emulators.html">它自己的页面</a>。</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project/openware-mhp50">GitHub 上的 openware-mhp50</a> · MIT 许可证
+</footer>
+
+</body>
+</html>

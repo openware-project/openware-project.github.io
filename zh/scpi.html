@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文本命令 (SCPI) — OpenWare</title>
+<meta name="description" content="OpenWare 固件用于 Miniware TS1C 焊台和烙铁以及 MHP50 加热台的文本命令：一行命令如何书写和应答、错误，以及全部命令。">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+  <a href="emulators.html">模拟器</a>
+  <a href="scpi.html">命令</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../scpi.html" lang="en">EN</a><a href="../ru/scpi.html" lang="ru">RU</a><a href="scpi.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>文本命令 (SCPI)</h1>
+<p class="lead">两套固件都由 SCPI 形式的文本行驱动，SCPI 是实验室仪器的命令语言：
+  <code>*IDN?</code>、<code>MEAS?</code>、<code>TEMP 300</code>。TS1C 焊台和烙铁以及 MHP50 加热台通过
+  USB 串口接收这些命令，烙铁和加热台还可通过蓝牙接收。手机应用和电脑工具（<code>tools/ts1c.py</code>、<code>tools/mhp50.py</code>）发送的是同样的命令行，任何有串口终端的人也可以：按键能做的，一行命令也能做，按键做不到的也能做，例如读取日志或刷写固件。</p>
+  <p>两套固件使用相同的动词，但各有自己的解析器，并且在少数几条规则上不同，下面会列出。固件仓库中的表格才是契约：
+  TS1C 见 <a href="https://github.com/openware-project/openware-ts1c/blob/main/docs/development.md">docs/development.md</a>，
+  MHP50 见 <a href="https://github.com/openware-project/openware-mhp50/blob/main/fw/app/scpi.h">fw/app/scpi.h</a>。</p>
+
+<h2>连接</h2>
+<div class="table-wrap"><table>
+  <tr><th>设备</th><th>USB 串口</th><th>蓝牙</th></tr>
+  <tr><td>TS1C 焊台</td><td>1209:0001</td><td>无：焊台只是自己烙铁的蓝牙中心设备</td></tr>
+  <tr><td>TS1C 烙铁</td><td>1209:0002</td><td>Nordic UART Service，名称 <code>TS1C-XXXXXXXX</code>，无需配对，一次只能一路连接</td></tr>
+  <tr><td>MHP50 加热台</td><td>1209:0003</td><td>Nordic UART Service，名称 <code>MHP50-XXXXXXXX</code>，取自芯片 UID 的前四个字节</td></tr>
+</table></div>
+<ul>
+  <li>USB 口是 CDC ACM 串口：Linux 上为 <code>/dev/ttyACM*</code>，macOS 上为 <code>/dev/cu.usbmodem*</code>，
+    Windows 上为 COM 口。波特率和其他端口设置没有意义，所以任何终端设置都可以。除应用程序自己的命令外，引导程序在同一个端口上应答。</li>
+  <li>通过蓝牙时，命令写入服务 <code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code> 的特征值
+    <code>6e400002-…</code>（带或不带响应的写入），应答以 <code>6e400003-…</code> 的通知形式返回，每块为 ATT MTU 减 3 个字节。引导程序没有蓝牙。</li>
+  <li>新会话从空状态开始，没有读了一半的行，也没有错误：TS1C 上在 DTR 升高或蓝牙连接建立时，
+    MHP50 上在端口重新连接、总线复位或连接丢失时。</li>
+  <li>焊台不是通向烙铁的桥。通过它的 USB 口，它应答自己的命令，并给出它自己最近一次轮询得到的烙铁读数：<code>:IRON:MEAS?</code>、<wbr><code>:IRON:PD?</code>、<wbr><code>:IRON:IDN?</code>。</li>
+</ul>
+
+<h2>命令行与应答</h2>
+<ul>
+  <li>一行以 LF 结束；其前面的 CR 会被丢弃。一行最长 256 个字节（MHP50 上不计数据块）；更长的整行丢弃，并报错 −363。</li>
+  <li>一行包含一条命令，或用 <code>;</code> 分隔的多条命令，从左到右执行。每条命令都有完整的头，开头的 <code>:</code> 可以省略。错误不会中止这一行：下一条命令照常运行。</li>
+  <li>头不区分大小写。查询以 <code>?</code> 结尾。</li>
+  <li>参数跟在一个空格之后，以逗号分隔：数字；布尔值 <code>ON</code>、<code>OFF</code>、
+    <code>1</code> 或 <code>0</code>；该命令自己列表中的一个词；或 IEEE 488.2 定长数据块
+    <code>#&lt;digits&gt;&lt;length&gt;&lt;bytes&gt;</code>，其字节可以是任何内容，包括 <code>;</code> 和 LF。</li>
+  <li>一行中各个查询的应答合并为一行返回，以 <code>;</code> 连接，以 LF 结束。没有
+    <code>?</code> 的命令不应答；出错的信息进入错误队列。</li>
+  <li>多个值的应答是 <code>NAME=value</code> 对的列表，所以任何一方都可以增加字段，而不会破坏另一方。布尔值返回为 <code>ON</code> 或 <code>OFF</code>，原始字返回为 <code>0x</code> 加 8 位十六进制数字，字节返回为定长数据块。</li>
+  <li>应答按命令的顺序返回：一条命令只有在它之前的应答发出之后才会运行。在 MHP50 上，被命令改变的屏幕会在下一条命令读取它之前绘制完成。</li>
+  <li>没有主动发来的内容：没有事件，也没有服务请求。日志同样通过查询读取。</li>
+</ul>
+
+<h3>两套固件的不同之处</h3>
+<div class="table-wrap"><table>
+  <tr><th></th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>头</td><td>只有短形式：<code>SYST:ERR?</code> 可用，<code>SYSTem:ERRor?</code> 则是 −113</td><td>短形式和长形式，<code>SYST:ERR?</code> 或 <code>SYSTem:ERRor?</code></td></tr>
+  <tr><td>数字</td><td>整数，十进制或 <code>0x</code> 十六进制；无小数</td><td>十进制，带符号，可带小数；地址只能是十进制（0x08012000 是 134291456）；文本用双引号</td></tr>
+  <tr><td>查询失败</td><td>一行中没有任何查询成功运行时完全没有应答，所以主机用 <code>;:SYST:ERR?</code> 结束它们的命令行</td><td>它在应答中的位置保持为空；其两侧的 <code>;</code> 仍然会返回</td></tr>
+  <tr><td>缺失的数字</td><td>—</td><td><code>9.91E37</code>，与 SCPI 相同</td></tr>
+  <tr><td>错误队列已满</td><td>新的错误被丢弃</td><td>最新的条目变为 −350</td></tr>
+  <tr><td><code>SYST:RES</code></td><td>在这一行的应答发出后复位</td><td>立即复位；尚未发出的应答会丢失</td></tr>
+</table></div>
+
+<h2>错误</h2>
+<p><code>SYST:ERR?</code> 读取错误队列，最旧的在前，每次应答一个错误，队列为空时给出 <code>0,"No error"</code>。队列容纳 8 个错误；MHP50 为 USB 和蓝牙各保留一个。错误也会进入设备的日志。</p>
+<div class="table-wrap"><table>
+  <tr><th>代码</th><th>文本</th><th>何时</th><th>TS1C</th><th>MHP50</th></tr>
+  <tr><td>−100</td><td><code>Command error</code></td><td>无法理解的命令</td><td>—</td><td>是</td></tr>
+  <tr><td>−102</td><td><code>Syntax error</code></td><td>行中有乱码</td><td>—</td><td>是</td></tr>
+  <tr><td>−108</td><td><code>Parameter not allowed</code></td><td>多出一个参数</td><td>—</td><td>是</td></tr>
+  <tr><td>−109</td><td><code>Missing parameter</code></td><td>缺少必需的参数</td><td>是</td><td>是</td></tr>
+  <tr><td>−113</td><td><code>Undefined header</code></td><td>没有这条命令；在 TS1C 上还包括长形式，或发给引导程序的应用程序命令</td><td>是</td><td>是</td></tr>
+  <tr><td>−160</td><td><code>Block data error</code></td><td>损坏的数据块</td><td>—</td><td>是</td></tr>
+  <tr><td>−200</td><td><code>A run is going</code>, <code>USB disk mode is on</code></td><td>运行期间的启动、磁盘写入或设置；磁盘交给电脑期间对它的任何操作</td><td>—</td><td>是</td></tr>
+  <tr><td>−221</td><td>TS1C：<code>Settings conflict</code>；MHP50：屏幕上的文字</td><td>有效的命令，但设备此时无法执行：没有连接烙铁的焊台上的 <code>HEAT ON</code>；加热台拒绝的启动，例如 <code>Put a plate on to start</code> 或 <code>No plate contact</code></td><td>是</td><td>是</td></tr>
+  <tr><td>−222</td><td><code>Data out of range</code></td><td>数值超出范围；在 TS1C 上还包括在需要数字、布尔值或列表中的词的地方给出了别的内容</td><td>是</td><td>是</td></tr>
+  <tr><td>−224</td><td><code>Illegal parameter value</code></td><td>不在列表中的词</td><td>—</td><td>是</td></tr>
+  <tr><td>−250</td><td><code>Mass storage error</code></td><td>磁盘未能挂载，或文件系统出错</td><td>—</td><td>是</td></tr>
+  <tr><td>−256, −257</td><td><code>File name not found</code>, <code>File name error</code></td><td>没有这个文件，文件名错误</td><td>—</td><td>是</td></tr>
+  <tr><td>−311</td><td><code>Memory error</code></td><td>闪存未接受擦除或写入，或回读结果不同</td><td>是</td><td>是</td></tr>
+  <tr><td>−350</td><td><code>Queue overflow</code></td><td>错误队列已满</td><td>—</td><td>是</td></tr>
+  <tr><td>−363</td><td><code>Input buffer overrun</code></td><td>一行超过 256 个字节</td><td>是</td><td>是</td></tr>
+</table></div>
+<p>IEEE 488.2 的通用命令中只有 <code>*IDN?</code>：没有 <code>*RST</code>、<code>*CLS</code>、
+  <code>*OPC?</code>、状态寄存器或服务请求。</p>
+
+<h3>示例</h3>
+<p>台架设备应答的命令行；<code>&gt;</code> 是电脑，<code>&lt;</code> 是设备。加热台的应答是一行，这里为排版而换行。</p>
+<pre>
+&gt; *IDN?;:TEMP?;:SETT?                                            TS1C iron
+&lt; OpenWare,TS1C-IRON,84C2E444E8E1,v0.7.0-2-g9281be2-dirty;0;PREHEAT=250,OFF=2400,BOOST=400
+&gt; :FOO?
+                                          （无应答：这一行唯一的查询失败了）
+&gt; :TEMP?;:FOO?;:SETT:BOOST 500;:SYST:ERR?;:SYST:ERR?;:SYST:ERR?
+&lt; 0;-113,"Undefined header";-222,"Data out of range";0,"No error"
+
+&gt; MEAS?                                                          MHP50 plate
+&lt; RUN=HEAT,MODULE=BS50_1,TEMP=100.1,SETPOINT=100.0,POWER=23,POWER_MAX=90,INPUT=DC,VIN=24066,FILE="",
+  STEP=0,STEPS=0,ELAPSED=83,TITLE="Manual heating",MSG="At temperature",MSG_RIGHT="for 1 min",BLOCK=""
+</pre>
+
+<h2>两套固件都有的命令</h2>
+<p>此处按 TS1C 的短形式书写；MHP50 也接受长形式（<code>SYSTem:ERRor?</code>）。最后一列说明引导程序是否也会应答。</p>
+<div class="table-wrap"><table>
+  <tr><th>命令</th><th>应答或效果</th><th>引导程序</th></tr>
+  <tr><td><code>*IDN?</code></td><td><code class="wrap">OpenWare,&lt;device&gt;,&lt;serial&gt;,&lt;version&gt;</code>：<code>TS1C-STATION</code> 或 <code>TS1C-IRON</code>，附蓝牙 MAC 和版本；<code>MHP50</code>，附芯片 UID（24 位十六进制数字）和构建 ID（8 位）。引导程序会在设备名后加 <code>-LOADER</code></td><td>是</td></tr>
+  <tr><td><code>SYST:ERR?</code></td><td>最旧的错误，<code>&lt;code&gt;,"&lt;text&gt;"</code></td><td>是</td></tr>
+  <tr><td><code>SYST:INFO?</code></td><td><code class="wrap">MODE=APP|LOADER,IMAGE_ID=…,RESET=…</code>：运行的是哪个镜像、闪存中应用程序的 ID、是什么使芯片复位（上电、引脚、软件、看门狗…）</td><td>是</td></tr>
+  <tr><td><code>SYST:RES [LOAD]</code></td><td>复位；带 <code>LOAD</code> 时停留在引导程序中</td><td>是</td></tr>
+  <tr><td><code>SYST:FAUL?</code></td><td>应用程序最近一次崩溃的记录，复位后仍保留：<code>IMAGE_ID</code>、<code>IPSR</code>、<code>SP</code>、<code>R0</code>–<code>R3</code>、<code>R12</code>、<code>LR</code>、<code>PC</code>、<code>XPSR</code>；没有则为空</td><td>是</td></tr>
+  <tr><td><code>SYST:FAUL:CLE</code></td><td>清除崩溃记录</td><td>是</td></tr>
+  <tr><td><code>LOG?</code></td><td>自上次 <code>LOG?</code> 以来日志中完整行组成的数据块</td><td>是</td></tr>
+  <tr><td><code>LOG:ALL?</code></td><td>整个日志环的数据块</td><td>是</td></tr>
+  <tr><td><code>MEM:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>来自芯片内存映射的字节块：闪存、RAM、UID；在 TS1C 上最多 1024 个字节</td><td>是</td></tr>
+  <tr><td><code>FLAS:ERAS &lt;addr&gt;</code></td><td>擦除另一个镜像的一页闪存：引导程序擦除应用程序的，应用程序擦除引导程序的。TS1C 上每页 512 个字节，MHP50 上 256 个。Miniware 引导程序始终不可触及</td><td>是</td></tr>
+  <tr><td><code>FLAS:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>在同一窗口中写入已擦除的闪存，并通过回读进行比较</td><td>是</td></tr>
+  <tr><td><code>SYST:KEY</code></td><td>一次按键，若给出则按住指定时间：焊台和加热台上为 <code>A|B[,&lt;ms&gt;]</code>，烙铁上为 <code>BTN[,&lt;ms&gt;|DOWN|UP]</code>。加热台上 30–10000&nbsp;ms，默认 100；超过 700&nbsp;ms 为长按</td><td>—</td></tr>
+  <tr><td><code>SYST:CRAS</code></td><td>用一条未定义指令故意使应用程序崩溃：崩溃被记录，芯片复位进入引导程序。没有应答：端口随芯片一起消失</td><td>—</td></tr>
+  <tr><td><code>SYST:HANG</code></td><td>使它卡死：关闭中断，然后由看门狗使芯片复位进入引导程序（在 TS1C 上，如果 5&nbsp;s 内端口上有电脑，否则应用程序再次启动）。加热台会先关闭加热器</td><td>—</td></tr>
+</table></div>
+<p>闪存窗口：TS1C 的引导程序写入 0x6000–0x3EFFF，其应用程序占 0x4000–0x5FFF；MHP50 的引导程序写入
+  0x08012000–0x08052FFF，其应用程序占 0x08010000–0x08011FFF。在 TS1C 上，<code>SYST:CRAS</code> 和
+  <code>SYST:HANG</code> 随 v0.7.0 之后的版本提供。</p>
+
+<h2>TS1C 焊台</h2>
+<p>通过 USB，除上面的命令之外。单位在字段名中：<code>_MV</code> mV，<code>_MA</code> mA，
+  <code>_DC</code> 0.1&nbsp;°C，<code>_DS</code> 0.1&nbsp;s，<code>_DW</code> 0.1&nbsp;W，<code>_US</code> µs，
+  <code>_C</code> °C；命令接受整数度和整数秒。</p>
+<div class="table-wrap"><table>
+  <tr><th>命令</th><th>应答或效果</th></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td>以 Work Temp 开启加热或关闭，如同在主屏幕上短按 A。没有连接烙铁时，或违反 No-PD Heat 规则时，<code>ON</code> 为 −221</td></tr>
+  <tr><td><code>:SETT?</code></td><td>全部设置：<code class="wrap">WORK=300,BOOST=400,PREHEAT=250,IDLETIME=600,IDLETEMP=150,SLEEPTIME=1800,UNIT=C,STEP=1,LIGHT=5,SCREEN=2,NOPD=OFF,BEEPSTART=ON,BEEPREADY=ON,BEEPLOW=ON</code>（默认值）</td></tr>
+  <tr><td><code>:SETT:&lt;NAME&gt; &lt;value&gt;</code>, <code>:SETT:&lt;NAME&gt;?</code></td><td>一项设置，等同于在菜单中修改：3&nbsp;s 后保存，发送给烙铁，屏幕重绘。它不会唤醒焊台</td></tr>
+  <tr><td><code>:SETT:RES</code></td><td>Reset 项：恢复默认值，忘记已配对的烙铁</td></tr>
+  <tr><td><code>:DISP:DATA?</code></td><td>最近绘制的一帧，以数据块形式：128×64 的 1 位 BMP，1086 个字节，点亮的像素为白色；焊台睡眠时也可读取</td></tr>
+  <tr><td><code>:PD?</code></td><td>焊台自己的 USB PD：烙铁 <code>:PD?</code> 的字段，另加 <code>BUDGET_MA</code>（充电座的预算）、<code>HV_BLOCK</code>（只允许 5&nbsp;V）、<code>TRANSITION</code>（电压变化正在进行）</td></tr>
+  <tr><td><code>:IRON?</code></td><td><code class="wrap">ADDR=&lt;12 hex&gt;,LINKED=ON|OFF,LINK=ON|OFF</code>：已配对的烙铁（没有时为零）、它是否已连接、焊台是否持有该连接</td></tr>
+  <tr><td><code>:IRON:LINK ON|OFF</code></td><td>把已配对的烙铁交给手机，或收回，如同按 B 三次；没有已配对烙铁时，<code>OFF</code> 为 −221</td></tr>
+  <tr><td><code>:IRON:MEAS?</code>, <code>:IRON:PD?</code>, <code>:IRON:IDN?</code></td><td>烙铁最近一次对 <code>:MEAS?</code>、<code>:PD?</code> 和 <code>*IDN?</code> 的应答，保持烙铁的格式；未连接或首次读数之前为 −221</td></tr>
+  <tr><td><code>:SYST:ENC &lt;n&gt;</code></td><td>n 个编码器步进，−32768 到 32767，顺时针为正</td></tr>
+  <tr><td><code>:SYST:DOCK OUT|IN|AUTO</code></td><td>强制充电座传感器为“不在座”或“在座”，或交还给它自己判断</td></tr>
+  <tr><td><code>:MEM:WRIT &lt;addr&gt;,&lt;block&gt;</code></td><td>写入 RAM 或外设寄存器，不包括闪存控制器；仅限应用程序。烙铁也有此命令</td></tr>
+</table></div>
+<div class="table-wrap"><table>
+  <tr><th>设置</th><th>取值</th></tr>
+  <tr><td><code>WORK</code>, <code>BOOST</code>, <code>PREHEAT</code>, <code>IDLETEMP</code></td><td>100–400&nbsp;°C，无论显示的是什么单位。<code>PREHEAT</code> 高于 <code>WORK</code> 为 −222；<code>WORK</code> 低于 <code>PREHEAT</code> 会把 <code>PREHEAT</code> 一起拉低</td></tr>
+  <tr><td><code>IDLETIME</code>, <code>SLEEPTIME</code></td><td>30–2400&nbsp;s，30 的倍数：在充电座上到 Idle Temp 和到睡眠的时间</td></tr>
+  <tr><td><code>UNIT</code></td><td><code>C</code> 或 <code>F</code></td></tr>
+  <tr><td><code>STEP</code></td><td>1–25，编码器步进</td></tr>
+  <tr><td><code>LIGHT</code></td><td>1–10，对比度</td></tr>
+  <tr><td><code>SCREEN</code></td><td>0–6：Classic, Budget, Power flow, Dial, Graph, Sources, Trend</td></tr>
+  <tr><td><code>NOPD</code>, <code>BEEPSTART</code>, <code>BEEPREADY</code>, <code>BEEPLOW</code></td><td><code>ON</code> 或 <code>OFF</code></td></tr>
+</table></div>
+
+<h2>TS1C 烙铁</h2>
+<p>USB 和蓝牙共用一张表，除两套固件都有的命令之外。通过蓝牙启动的加热在连接丢失时停止，通过 USB 启动的加热则不会；通过蓝牙用 <code>:SYST:KEY</code> 触发的增强和按住的按键，也会在连接丢失时松开。</p>
+<div class="table-wrap"><table>
+  <tr><th>命令</th><th>应答或效果</th></tr>
+  <tr><td><code>:MEAS?</code></td><td>遥测，29 个字段：<code>UPTIME_DS, VIN_MV, DOCK_MV, VBUS_MV, VBAT_MV, IBUS_MA, IBAT_MA, SC_OK, TIP_DC, TIP_UV, HANDLE_DC, SUPERCAP_DC, CHIP_DC, BC_LVL, CHARGE_STATE, VINREG_MV, IBUS_LIM_MA, HEAT_MODE, REG_SRC, SETPOINT_C, REG_SP_C, PULSE_US, DUTY_PERMILLE, POWER_DW, TIP_MOHM, IMAGE_ID, SWITCHES, PD_HV, VERSION</code></td></tr>
+  <tr><td><code>:PD?</code></td><td>USB PD：<code>STATE, CC, BC_LVL, REV, PDO_COUNT, PDO1</code>…<code>PDO7</code>（十六进制），<code>REQ_MV, REQ_MA, CONTRACT_MV, CONTRACT_MA, LONGEST_US</code></td></tr>
+  <tr><td><code>:TEMP &lt;°C&gt;</code>, <code>:TEMP?</code></td><td>以该设定温度加热，0–400&nbsp;°C，原地启动或更改；0 为关闭。查询给出当前保持的设定温度，不加热时为 0</td></tr>
+  <tr><td><code>:HEAT ON|OFF</code>, <code>:HEAT?</code></td><td><code>ON</code>：如同加热关闭时短按一次手柄按钮，使用上一次的设定温度（复位以来没有设定温度则为 −221）。<code>OFF</code>：关闭任何加热</td></tr>
+  <tr><td><code>:HEAT:REST ON|OFF</code></td><td>待机或工作，如同短按在两者之间切换；除非离开充电座加热且 USB-C 上没有 5&nbsp;V 以上的电源，否则为 −221</td></tr>
+  <tr><td><code>:HEAT:BOOST ON|OFF</code></td><td>如同按住按钮：<code>ON</code> 期间使用增强设定温度</td></tr>
+  <tr><td><code>:SETT?</code></td><td><code>PREHEAT=…,OFF=…,BOOST=…</code>；没有对单项设置的查询</td></tr>
+  <tr><td><code>:SETT:PREHEAT</code>, <code>:SETT:BOOST</code></td><td>10–400&nbsp;°C：在充电座上的设定温度、增强设定温度；保存在 RAM 中</td></tr>
+  <tr><td><code>:SETT:OFF</code></td><td>0–65535&nbsp;s，关机时间；0 为永不</td></tr>
+  <tr><td><code class="wrap">:DOCK &lt;in&gt;,&lt;mV&gt;,&lt;mA&gt;,&lt;sleep&gt;</code>, <code>:DOCK?</code></td><td>焊台对它烙铁说的话：是否在充电座上、焊台的 PD 协议、充电座的预算、焊台是否睡眠</td></tr>
+  <tr><td><code class="wrap">:HEAT:MODE OFF|RTIP|OTG|PULSE|REG,&lt;1..400&gt;</code></td><td>逐步执行加热步骤，用于调试；<code>OTG</code> 之外的 <code>PULSE</code> 为 −221</td></tr>
+</table></div>
+
+<h2>MHP50 加热台</h2>
+<p>通过 USB 和蓝牙，除两套固件都有的命令之外。</p>
+<div class="table-wrap"><table>
+  <tr><th>命令</th><th>应答或效果</th></tr>
+  <tr><td><code>MEASure?</code></td><td>加热台此刻在做什么，包括屏幕上的文字：<code>RUN, MODULE, TEMP, SETPOINT, POWER, POWER_MAX, INPUT, VIN, FILE, STEP, STEPS, ELAPSED, TITLE, MSG, MSG_RIGHT, BLOCK</code></td></tr>
+  <tr><td><code>TEMPerature &lt;°C&gt;</code>, <code>TEMPerature?</code></td><td>手动加热的设定温度，整数度，从 50 到加热头的上限</td></tr>
+  <tr><td><code>HEAT ON|OFF</code>, <code>HEAT?</code></td><td>开始手动加热，或停止任何运行，如同长按右侧按键</td></tr>
+  <tr><td><code>PROGram:RUN "&lt;file&gt;"</code></td><td>运行加热台磁盘上的一条曲线</td></tr>
+  <tr><td><code>SETTings?</code></td><td>全部设置：<code>BACKLIGHT, BEEP, DC_POWER, PD_POWER, TIP_OFFSET, TILT, PRESET_1</code>…<code>PRESET_4</code></td></tr>
+  <tr><td><code>SETTings:&lt;NAME&gt; &lt;value&gt;</code>, <code>SETTings:&lt;NAME&gt;?</code></td><td>一项设置，单位相同；立即生效并保存</td></tr>
+  <tr><td><code>PD?</code></td><td>USB PD 协议和电源的报价：<code>CONTRACT_MV, CONTRACT_MA, PDO_COUNT, PDO1</code>…（原始值，<code>0x</code> 加 8 位十六进制数字）</td></tr>
+  <tr><td><code>MMEMory:CATalog?</code></td><td><code>&lt;used&gt;,&lt;free&gt;</code>，以及加热台磁盘上每个文件一个 <code>"&lt;name&gt;,,&lt;size&gt;"</code></td></tr>
+  <tr><td><code>MMEMory:DATA? "&lt;file&gt;"</code></td><td>整个文件作为数据块，即使是 512&nbsp;KiB 的 <code>RUNLOG.TXT</code>：它分块发出</td></tr>
+  <tr><td><code>MMEMory:DATA "&lt;file&gt;",&lt;block&gt;</code></td><td>写入最大 4096 个字节的文件，文件名 1–64 个字节，覆盖同名文件</td></tr>
+  <tr><td><code>MMEMory:DELete "&lt;file&gt;"</code></td><td>删除文件</td></tr>
+  <tr><td><code>MMEMory:INITialize</code></td><td>让磁盘重新变回空的原厂磁盘；所有文件都会丢失</td></tr>
+  <tr><td><code>SPI:READ? &lt;addr&gt;,&lt;len&gt;</code></td><td>外部 8&nbsp;MiB 闪存的原始字节</td></tr>
+</table></div>
+
+<h2>与 SCPI-1999 的不同之处</h2>
+<ul>
+  <li>IEEE 488.2 中只有 <code>*IDN?</code>：没有状态寄存器、<code>*CLS</code>、<code>*RST</code>、
+    <code>*OPC?</code> 或服务请求。</li>
+  <li>多个值的应答是 <code>NAME=value</code> 对的列表，而不是单纯的值列表，所以字段可以增加和调整位置而不会破坏客户端。</li>
+  <li>只有定长数据块；没有不定长数据块。</li>
+  <li>在 TS1C 上：只有短头，没有可选节点和数字后缀；只有整数，十进制或
+    <code>0x</code> 十六进制，没有单位，没有 <code>MIN</code>、<code>MAX</code> 或 <code>DEF</code>；错误队列已满时丢弃新的错误，而不是报告 −350。</li>
+  <li>在 MHP50 上：错误 −221 的文本就是加热台屏幕上的文字，所以客户端显示被拒绝的启动时与屏幕一样；每种传输都有自己的错误队列。</li>
+  <li>自有的命令：由命令行驱动的按键、编码器和充电座传感器（<code>SYST:KEY</code>、
+    <code>SYST:ENC</code>、<code>SYST:DOCK</code>）、焊台对它烙铁说的话（<code>:DOCK</code>），以及故意崩溃和卡死（<code>SYST:CRAS</code>、<code>SYST:HANG</code>），用于在真机上检查崩溃记录和看门狗。</li>
+</ul>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT 许可证
+</footer>
+
+</body>
+</html>

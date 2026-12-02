@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS1C 焊台内部结构 — OpenWare</title>
+<meta name="description" content="Miniware TS1C 焊台底座的内部有什么，以及 OpenWare 固件如何驱动它：框图、芯片、供电、充电座、界面、引脚表。">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+  <a href="emulators.html">模拟器</a>
+  <a href="scpi.html">命令</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../ts1c-station.html" lang="en">EN</a><a href="../ru/ts1c-station.html" lang="ru">RU</a><a href="ts1c-station.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>TS1C 焊台：内部结构</h1>
+<p class="lead">焊台是 TS1C 的底座：一块屏幕、两个按键、一个编码器，以及给烙铁充电的充电座。它没有加热器，也没有自己的电池：靠 USB-C 输入供电，保存设置，并通过蓝牙与烙铁通信。本页是
+  <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c</a>
+  固件对硬件的了解（主板 H1.80，原厂固件 V1.60）。烙铁有<a href="ts1c-iron.html">自己的页面</a>。</p>
+
+<p>这块板子没有逐线追踪。事实来自反汇编的原厂固件、作者台架上的测量，以及照片：FCC 申报的内部照片和 Kerry Wong 博客中的拆解。每一条都会注明出处：</p>
+
+<div class="legend">
+  <div><span class="src m">实测</span> 在作者的焊台上看到或测得</div>
+  <div><span class="src c">原厂代码</span> 在反汇编的原厂固件中看到</div>
+  <div><span class="src p">照片</span> 从板子的照片上读出</div>
+  <div><span class="src h">推测</span> 我们自己的解释，未经验证</div>
+</div>
+
+<h2>框图</h2>
+<div class="diagram"><a href="../img/ts1c-station.svg"><img src="../img/ts1c-station.svg" width="1400" height="1138" alt="TS1C 焊台框图：中间是 CH579M；上方通过带标注的总线连接晶振、蜂鸣器，以及带按键、编码器和 OLED 的显示板；左侧是 USB-C、PD 芯片、逻辑供电和限流；右侧是充电座传感器和天线；底部是充电座供电通路，从 USB-C 经分流电阻和充电座开关到充电座触点和烙铁"></a></div>
+<p>引脚和总线与固件驱动它们的方式一致。粗线表示供电：黄色是来自 USB-C 的 VBUS，白色是逻辑供电，红色是充电座到烙铁的输出。</p>
+
+<h2>照片</h2>
+<div class="photos">
+  <figure><img src="../img/ts1c-station-004.jpg" width="953" height="637" alt="打开的焊台：带烙铁托架的铝制顶盖、底座中的主板、弹簧天线和连接显示板的排线"><figcaption>打开后：带托架的顶盖，底座中的主板</figcaption></figure><figure><img src="../img/ts1c-station-005.jpg" width="953" height="637" alt="主板正面：靠近排线接口的 CH579M、弹簧天线、三个 100 µF 电容、充电座开关和 R010 分流电阻"><figcaption>主板正面：CH579M、天线、三个 100&nbsp;µF 电容、充电座开关、R010 分流电阻</figcaption></figure><figure><img src="../img/ts1c-station-008.jpg" width="953" height="637" alt="主板背面：USB-C 接口、方形蜂鸣器以及小芯片和三极管"><figcaption>主板背面：USB-C、蜂鸣器</figcaption></figure><figure><img src="../img/ts1c-station-009.jpg" width="953" height="637" alt="显示板接口一面：编码器和四个测试点"><figcaption>显示板：编码器</figcaption></figure><figure><img src="../img/ts1c-station-012.jpg" width="953" height="637" alt="显示板另一面：按键 A 和 B 以及焊接的 OLED 柔性排线"><figcaption>显示板另一面：按键 A 和 B、OLED 柔性排线</figcaption></figure>
+</div>
+<p>内部照片来自 Miniware 的 FCC 申报，<a href="https://fccid.io/2ATIFTS1C-S">FCC ID 2ATIFTS1C-S</a>，由
+  SGS 实验室拍摄。</p>
+
+<h2>微控制器</h2>
+<p>WCH <strong>CH579M</strong>：带蓝牙 LE 4.2 无线电和 32&nbsp;KB RAM 的 Cortex-M0，QFN48 封装<span class="src c">原厂代码</span> <span class="src p">照片</span>。它以 32&nbsp;MHz 运行，由 32&nbsp;MHz 晶振提供时钟；
+  PA10/PA11 上的 32&nbsp;768&nbsp;Hz 晶振为 RTC 和蓝牙协议栈提供时钟。这第二个晶振位于板子背面、微控制器下方 <span class="src p">照片</span>；它是好的：OpenWare 只在 RTC 由它计数后才启动蓝牙，并且焊台在台架上与烙铁连接成功<span class="src m">实测</span>。</p>
+<ul>
+  <li>天线是一个弹簧线圈，在 FCC 照片上标为“RF ANT” <span class="src p">照片</span>。</li>
+  <li>闪存：按数据手册，250&nbsp;KB 用于代码，2&nbsp;KB 为 DataFlash。Miniware 引导程序位于 0x0000–0x3FFF（<code>TS1C_DFU</code> 磁盘），应用程序从 0x4000 开始，DataFlash 位于
+    0x3E800，WCH 的 ROM 引导程序位于 0x3F000。SWD 已关闭，编程器无法读取闪存：配置字是从一台焊台的转储中读出的 <span class="src m">实测</span>。OpenWare 把自己的引导程序放在 0x4000，应用程序放在 0x6000，并把设置保存在 DataFlash 页中。</li>
+  <li>原厂固件不驱动任何 LED，也没有温度传感器；芯片自带的传感器只有蓝牙库为射频校准而读取 <span class="src c">原厂代码</span>。</li>
+</ul>
+
+<h2>启动过程</h2>
+<div class="diagram"><a href="../img/ts1c-boot.svg"><img src="../img/ts1c-boot.svg" width="1400" height="1158" alt="TS1C 启动图，焊台和烙铁相同：复位后 Miniware 引导程序读取按键并检查 0x4300 处的字符串，然后跳转到 OpenWare 引导程序，由它启动 OpenWare 应用或停留；应用与引导程序通过 USB 互相写入，Miniware USB 磁盘只写一次以及回退时写入；右侧是带大小的闪存分区图和复位后保留的 RAM 区域；下方是原厂启动链"></a></div>
+<p>焊台和烙铁的启动方式相同。复位后，位于 0x0 的 Miniware 引导程序读取一次按键（焊台上是 B，烙铁上是手柄上的按钮）；若按住，它会打开自己的 USB 磁盘。否则它把 0x4300 处的 18 个字节与应用程序的名称比较，然后跳转到 0x4000；不检查其他任何东西 <span class="src c">原厂代码</span>。装上
+  OpenWare 后，0x4000 处的镜像就是 OpenWare 引导程序，它带有这个名称。当应用程序要求它停留，或应用程序无效时，它会停留；看门狗复位后等待电脑 5&nbsp;s；其他情况下立即启动
+  0x6000 处的应用程序。</p>
+<ul>
+  <li><strong>更新通过 USB 进行，无需按键</strong>：引导程序写入应用程序（<code>ts1c.py flash</code>，焊台上 3.1&nbsp;s，烙铁上 2.6&nbsp;s），应用程序写入引导程序（<code>ts1c.py flash-loader</code>，自 v0.7.0 起，四分之一秒）<span class="src m">实测</span>。使镜像可启动的内容最后写入，并在回读之后：应用程序的前 64 个字节、0x4300 处的引导程序名称。</li>
+  <li><strong>Miniware 磁盘</strong>（焊台上是 <code>TS1C_DFU</code>，烙铁上是 <code>TS1C_xxxx</code>）一次性安装
+    OpenWare，引导程序和应用程序在同一个 HEX 中，也是回退的途径。它拒绝 0x4000 以下的地址，所以
+    Miniware 引导程序得以保留。它写入时不回读，文件的第一份副本总是以 <code>.ERR</code> 结束，之后它什么也不启动：请重新插拔设备 <span class="src m">实测</span>。</li>
+  <li><strong>崩溃或卡死</strong>会进入 OpenWare 引导程序：崩溃时写下记录并复位进入它，卡死则由看门狗复位进入 5&nbsp;s 的窗口 <span class="src m">实测</span>。</li>
+  <li>未测试：在 <code>flash-loader</code> 中途、名称写入之前复位，应该会打开 Miniware
+    磁盘 <span class="src h">推测</span>。烙铁的 Miniware 引导程序从未被读出：它做什么，来自原厂应用程序和焊台的引导程序。</li>
+</ul>
+
+<h2>供电</h2>
+<p>一切都由焊台 USB-C 的 VBUS 供电。</p>
+<ul>
+  <li><strong>USB&nbsp;PD</strong> 由 <strong>ET7301B</strong> 协商，它与 FUSB302B 兼容，位于软件
+    I²C 总线上（SCL PB1，SDA PB2，地址 0x22），中断接在 PB0 <span class="src c">原厂代码</span>
+  <span class="src p">照片</span>。在作者的充电器上，焊台建立 5&nbsp;V 和 12&nbsp;V 协议：2&nbsp;小时 45&nbsp;分钟内共 1866 次，没有软复位、拒绝或 CRC 错误 <span class="src m">实测</span>。</li>
+  <li>原厂固件是只支持固定 PDO 的 PD 2.0 受电端：先请求 5&nbsp;V，烙铁在充电座上时逐级上升到最高的固定 PDO；说明书要求 20&nbsp;V 45&nbsp;W 的电源。没有 PD 时它显示 <code>CONFIG</code>，关闭蓝牙，只提供它的设置磁盘 <span class="src c">原厂代码</span>。OpenWare 取最高的固定
+    PDO，上限 12&nbsp;V 且电流 3&nbsp;A 或以上，否则取 5&nbsp;V，并给充电座提供协议电流减去 200&nbsp;mA。</li>
+  <li>板上有一颗标为 <strong>HAF2D</strong> 的芯片 <span class="src p">照片</span>；顶面微控制器旁边的深色方形元件很可能是它的电感，而这一对为逻辑电路产生 3.3&nbsp;V 则是<span class="src h">推测</span>。三个 100&nbsp;µF 25&nbsp;V
+    电容接在 VBUS 上，旁边是一个肖特基二极管 S32 <span class="src p">照片</span>。</li>
+</ul>
+
+<h2>充电座</h2>
+<p>充电座有两个触点。焊台通过它们给烙铁供电和充电，而它的电流预算则通过蓝牙连同充电座指令字一起传到烙铁。</p>
+<ul>
+  <li><strong>触点上的电源</strong>：PB9 为高电平时把 VBUS 加到触点上 <span class="src c">原厂代码</span>；PB9 为高时触点读数
+    4.93&nbsp;V，变低后为 308&nbsp;mV <span class="src m">实测</span>。开关是
+    HM4805A，一个双 P-MOSFET <span class="src p">照片</span>；是否由 PB9 驱动它是 <span class="src h">推测</span>。</li>
+  <li><strong>过流</strong>：一个 10&nbsp;mΩ 分流电阻（R010）位于充电座的 VBUS 线路中 <span class="src p">照片</span>。限流的参考是 PB3 上的 PWM（PWM9，10&nbsp;kHz，128 级）；过流表现为 PA9 上的上升沿，中断会立即拉低 PB9 <span class="src c">原厂代码</span>。分流电阻是否接到一个对滤波后 PWM 的比较器，是 <span class="src h">推测</span>；触发本身在 1.5&nbsp;A 参考值下以及把 12&nbsp;V 直接加到触点上时都看到过 <span class="src m">实测</span>。</li>
+  <li>OpenWare 把参考值保持在 128 中的 104，这是原厂固件对 3&nbsp;A PDO 的取值：用 5.000&nbsp;V 台式电源，烙铁以 1.017&nbsp;A 充电而不触发，而 1.5&nbsp;A 的取值每次开机都会触发<span class="src m">实测</span>。</li>
+  <li><strong>烙铁入座传感器</strong>有两半：PA2，带上拉的数字输入，烙铁在座上时为低；以及 PA4 上的 AIN0，电压在 1.5–2.2&nbsp;V 之外表示烙铁在座上 <span class="src c">原厂代码</span>。它是霍尔传感器（作者的说法）；1.65&nbsp;V 附近的窗口看起来像它静止时的输出，而 PA2 像是机械触点 <span class="src h">推测</span>。放入和拿起都能看到是 <span class="src m">实测</span>；哪一半起作用则不清楚。</li>
+</ul>
+<p>烙铁在充电座上时，OpenWare 等待 2.5&nbsp;s，以 5&nbsp;V 打开充电座，并在 2&nbsp;s 后提高 PD 电压，而不关闭充电座：把 12&nbsp;V 一下子加到触点上会在开机时触发保护，而逐级上升时烙铁以 12.3&nbsp;V 充电而不触发 <span class="src m">实测</span>。在 12&nbsp;V 的充电座上，烙铁的加热器取用 1621&nbsp;mA，其充电器取用 1171&nbsp;mA，预算为 2800&nbsp;mA <span class="src m">实测</span>。被拿起的烙铁立即失去供电；原厂固件会在触点上保留最后的 PD 电压，最高 20&nbsp;V，最长
+  300&nbsp;ms。</p>
+
+<h2>接口</h2>
+<ul>
+  <li><strong>屏幕</strong>：SSD1306，128 × 64，接在 SPI0 上，8&nbsp;MHz，只发送（SCK PA13，MOSI PA14，复位 PA12，
+    D/C PB17，CS PB18）<span class="src c">原厂代码</span>。面板为双色，第 0–15 行为黄色，第 16–63 行为青色，两者之间有一条约 0.8 行宽的暗带 <span class="src m">实测</span>。原厂固件用 DMA 发送帧，
+    OpenWare 不用；一帧约 1.7&nbsp;ms 发完，最慢的屏幕绘制并发送需 17&nbsp;ms。</li>
+  <li><strong>按键</strong> A（PA0）和 B（PA1），按下时为低；原厂固件每 21&nbsp;ms 轮询一次，并把
+    525&nbsp;ms 算作长按。插入电脑时按住 B 会启动 Miniware 引导程序。</li>
+  <li><strong>编码器</strong>在 PA5/PA6 上：一次咔嗒是四次跳变的完整周期，静止时两相都为高<span class="src m">实测</span>。OpenWare 在 1&nbsp;kHz 的定时器中断中读取它。</li>
+  <li>按键、编码器和屏幕位于单独的显示板上，通过排线与主板相连<span class="src p">照片</span>。</li>
+  <li><strong>蜂鸣器</strong>在 PB19 上，TMR0 重映射到它，4&nbsp;kHz、占空比 12.5&nbsp;%，与原厂固件一致；OpenWare 的提示音听得到 <span class="src m">实测</span>。蜂鸣器是主板背面的方形元件 <span class="src p">照片</span>。</li>
+  <li><strong>蓝牙</strong>：焊台是中心设备，一路连接。原厂固件使用服务 0xFFE0，并连接到
+    <code>config.TXT</code> 中的 MAC。OpenWare 查找名为 <code>TS1C-</code>、带 Nordic UART 服务的烙铁，请求
+    146 的 ATT MTU，并用 SCPI 文本命令与它通信；它只连接在自己的充电座中通过检查的烙铁。发射功率为 0&nbsp;dBm。</li>
+  <li><strong>USB</strong> 在 PB10/PB11 上，经由同一个 USB-C。原厂固件是带 <code>config.TXT</code> 的 U 盘；
+    OpenWare 的引导程序是厂商自定义设备，其应用程序是串口（USB 1209:0001），使用 SCPI 命令。</li>
+  <li>PB7 上的 UART0 TX，1&nbsp;Mbaud，是原厂固件的调试输出；OpenWare 不使用。</li>
+</ul>
+
+<h2>引脚表</h2>
+<div class="table-wrap"><table>
+  <tr><th>引脚</th><th>连接的内容</th></tr>
+  <tr><td>PA0</td><td>按键 A，按下为低 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA1</td><td>按键 B；插入时按住，进入 Miniware 引导程序 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA2</td><td>烙铁入座传感器，数字量，入座时为低 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA4</td><td>AIN0：烙铁入座传感器，模拟量，入座时在 1.5–2.2&nbsp;V 之外 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA5, PA6</td><td>编码器相位 <span class="src m">实测</span></td></tr>
+  <tr><td>PA7</td><td>配置为输入，从不读取 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA9</td><td>充电座过流，上升沿中断 <span class="src c">原厂代码</span> <span class="src m">实测</span></td></tr>
+  <tr><td>PA10, PA11</td><td>32&nbsp;768&nbsp;Hz 晶振 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA12, PA13, PA14</td><td>OLED 复位、SCK、MOSI <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB0</td><td>PD 芯片中断 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB1, PB2</td><td>到 PD 芯片的软件 I²C <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB3</td><td>PWM9：充电座限流参考，10&nbsp;kHz <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB7</td><td>UART0 TX，原厂调试输出 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB9</td><td>充电座电源，高 = 开 <span class="src c">原厂代码</span> <span class="src m">实测</span></td></tr>
+  <tr><td>PB10, PB11</td><td>USB D−、D+ <span class="src m">实测</span></td></tr>
+  <tr><td>PB17</td><td>OLED D/C；同时是 SWD TCK，而 SWD 已关闭 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB18</td><td>OLED CS <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB19</td><td>蜂鸣器，4&nbsp;kHz <span class="src m">实测</span></td></tr>
+</table></div>
+<p>固件不设置其他引脚。</p>
+
+<h2>固件如何驱动</h2>
+<ul>
+  <li>主循环不休眠。中断有：蓝牙、1&nbsp;kHz 的编码器定时器、每 1&nbsp;ms 一次的 PD 定时器（优先级最低），以及用于充电座过流的 PA9。看门狗约 1&nbsp;s。</li>
+  <li><strong>USB&nbsp;PD</strong> 运行在这个 1&nbsp;ms 中断中：主循环中的一帧屏幕（最长 17&nbsp;ms）和一次 PD 交换（最长
+    12&nbsp;ms）可能错过电源 24&nbsp;ms 的期限。620&nbsp;ms 内没有报价意味着一次软复位，之后不再使用 PD；在 5&nbsp;V 以上连续两步失败会停在 5&nbsp;V 直到复位。焊台从不发送硬复位：
+    VBUS 是它自己的电源。</li>
+  <li><strong>充电座</strong>每 100&nbsp;ms 运行一次：上述逐级上升；过流会切断电源并在 2&nbsp;s 后恢复，而 5&nbsp;V 以上的过流会让它保持在 5&nbsp;V，直到烙铁被拿起。</li>
+  <li><strong>通过充电座配对</strong>：焊台与站在充电座里的烙铁连接，并检查烙铁的触点是否跟随它的充电座电源，必要时把充电座关闭 2–5&nbsp;s。通过检查的烙铁会被记住；没有自己烙铁的焊台不与任何烙铁连接。</li>
+  <li><strong>连接</strong>：下一条命令行在应答后 0.25&nbsp;s 发出；在编码器上调出的设定温度在烙铁的遥测中 126–351&nbsp;ms 后出现，平均 202 <span class="src m">实测</span>。</li>
+  <li><strong>设置</strong>：28 字节的记录，带 CRC-16，保存在 DataFlash 页中，最后一次更改 3&nbsp;s 后保存。原厂固件在闪存的 FAT12 磁盘上保存文本形式的 <code>config.TXT</code>。</li>
+</ul>
+
+<p>焊台的界面在浏览器中运行：<a href="https://openware-project.github.io/openware-ts1c/emulator/">模拟器</a>就是为 WebAssembly 构建的这套固件，<a href="emulators.html">说明见此</a>。</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project/openware-ts1c">GitHub 上的 openware-ts1c</a> · MIT 许可证
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS1C 烙铁内部结构 — OpenWare</title>
+<meta name="description" content="Miniware TS1C 无线烙铁的内部有什么，以及 OpenWare 固件如何驱动它：框图、SC8815、超级电容、加热、传感器、引脚表。">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+  <a href="emulators.html">模拟器</a>
+  <a href="scpi.html">命令</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../ts1c-iron.html" lang="en">EN</a><a href="../ru/ts1c-iron.html" lang="ru">RU</a><a href="ts1c-iron.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>TS1C 烙铁：内部结构</h1>
+<p class="lead">TS1C 烙铁是无线的：手柄中一个 750&nbsp;F 的超级电容为烙铁头供电，它可以通过自己的 USB-C 或焊台的充电座充电。两者之间是一个双向降压-升压变换器：它给超级电容充电，并把它重新变为给加热器用的 12&nbsp;V。本页是
+  <a href="https://github.com/openware-project/openware-ts1c">openware-ts1c</a> 固件对硬件的了解（主板
+  H1.60，原厂固件 V1.40）。焊台有<a href="ts1c-station.html">自己的页面</a>。</p>
+
+<p>这块板子没有逐线追踪。事实来自反汇编的原厂固件、作者台架上的测量、数据手册以及照片：FCC 申报的内部照片和 Kerry Wong 博客中的拆解。每一条都会注明出处：</p>
+
+<div class="legend">
+  <div><span class="src m">实测</span> 在作者的烙铁上测得</div>
+  <div><span class="src c">原厂代码</span> 在反汇编的原厂固件中看到</div>
+  <div><span class="src p">照片</span> 从板子的照片上读出</div>
+  <div><span class="src h">推测</span> 我们自己的解释，未经验证</div>
+</div>
+
+<h2>框图</h2>
+<div class="diagram"><a href="../img/ts1c-iron.svg"><img src="../img/ts1c-iron.svg" width="1400" height="1225" alt="TS1C 烙铁框图：中间是 CH579M；上方是晶振、电源保持、到焊台的连接、BOOST 按钮和尾部 LED；左侧是 USB-C、PD 芯片和带开关的充电座触点；右侧是冷端热敏电阻、热电偶放大器、电流源、加热器开关和烙铁头；下方是 SC8815、超级电容及其热敏电阻；两个输入、SC8815 和加热器开关沿底部汇合于 VBUS 节点"></a></div>
+<p>引脚和总线与固件驱动它们的方式一致。粗线表示供电：黄色来自 USB-C，红色来自充电座触点，橙色是两个输入共同供电、加热器从中取电的节点，青色是超级电容。SC8815 在节点和超级电容之间双向搬运能量。</p>
+
+<h2>照片</h2>
+<div class="photos">
+  <figure><img src="../img/ts1c-iron-004.jpg" width="953" height="637" alt="打开的烙铁手柄：蓝色超级电容、带电子元件的柔性板、右侧的烙铁头套筒和左侧尾部的 USB-C"><figcaption>打开后：超级电容、柔性板、烙铁头套筒</figcaption></figure><figure><img src="../img/ts1c-iron-005.jpg" width="953" height="637" alt="从手柄中取出的电子元件：超级电容、带 QFN48 微控制器的柔性板、烙铁头插座旁带按钮的绿色板、带金色充电座触点片的上层柔性板"><figcaption>取出的电子元件：柔性板上的 CH579M、按钮板、充电座触点片</figcaption></figure><figure><img src="../img/ts1c-iron-008.jpg" width="953" height="637" alt="另一面：SC8815 的大号 2R2 电感、一个电容、烙铁头插座和圆形 USB-C 板"><figcaption>另一面：SC8815 的 2.2&nbsp;µH 电感</figcaption></figure><figure><img src="../img/ts1c-iron-009.jpg" width="953" height="637" alt="超级电容特写：cda Super Capacitors LIC1840Q3R8757 750F 3.8V"><figcaption>超级电容：CDA LIC1840Q3R8757，750&nbsp;F，3.8&nbsp;V</figcaption></figure>
+  <figure><img src="../img/ts1c-iron-012.jpg" width="953" height="637" alt="尾部带 USB-C 接口的圆形板"><figcaption>尾部的 USB-C 板</figcaption></figure>
+</div>
+<p>内部照片来自 Miniware 的 FCC 申报，<a href="https://fccid.io/2ATIFTS1C-P">FCC ID 2ATIFTS1C-P</a>，由
+  SGS 实验室拍摄。</p>
+
+<h2>微控制器</h2>
+<p>与焊台相同的 WCH <strong>CH579M</strong>：带蓝牙 LE 4.2 的 Cortex-M0，32&nbsp;KB RAM，QFN48，以
+  32&nbsp;MHz 运行，由晶振提供时钟，PA10/PA11 上的 32&nbsp;768&nbsp;Hz 晶振用于 RTC 和蓝牙<span class="src c">原厂代码</span> <span class="src p">照片</span>。闪存：按数据手册，250&nbsp;KB 用于代码；
+  Miniware 引导程序位于 0x0–0x3FFF（按住 BOOST
+  并把 USB-C 插入电脑：出现 <code>TS1C_xxxx</code> 磁盘），应用程序从 0x4000 开始。作者那支烙铁的 0xFA00–0xFAFF 行不接受写入：这是该芯片的缺陷 <span class="src m">实测</span>。</p>
+
+<h2>启动过程</h2>
+<div class="diagram"><a href="../img/ts1c-boot.svg"><img src="../img/ts1c-boot.svg" width="1400" height="1158" alt="TS1C 启动图，焊台和烙铁相同：复位后 Miniware 引导程序读取按键并检查 0x4300 处的字符串，然后跳转到 OpenWare 引导程序，由它启动 OpenWare 应用或停留；应用与引导程序通过 USB 互相写入，Miniware USB 磁盘只写一次以及回退时写入；右侧是带大小的闪存分区图和复位后保留的 RAM 区域；下方是原厂启动链"></a></div>
+<p>焊台和烙铁的启动方式相同。复位后，位于 0x0 的 Miniware 引导程序读取一次按键（焊台上是 B，烙铁上是手柄上的按钮）；若按住，它会打开自己的 USB 磁盘。否则它把 0x4300 处的 18 个字节与应用程序的名称比较，然后跳转到 0x4000；不检查其他任何东西 <span class="src c">原厂代码</span>。装上
+  OpenWare 后，0x4000 处的镜像就是 OpenWare 引导程序，它带有这个名称。当应用程序要求它停留，或应用程序无效时，它会停留；看门狗复位后等待电脑 5&nbsp;s；其他情况下立即启动
+  0x6000 处的应用程序。</p>
+<ul>
+  <li><strong>更新通过 USB 进行，无需按键</strong>：引导程序写入应用程序（<code>ts1c.py flash</code>，焊台上 3.1&nbsp;s，烙铁上 2.6&nbsp;s），应用程序写入引导程序（<code>ts1c.py flash-loader</code>，自 v0.7.0 起，四分之一秒）<span class="src m">实测</span>。使镜像可启动的内容最后写入，并在回读之后：应用程序的前 64 个字节、0x4300 处的引导程序名称。</li>
+  <li><strong>Miniware 磁盘</strong>（焊台上是 <code>TS1C_DFU</code>，烙铁上是 <code>TS1C_xxxx</code>）一次性安装
+    OpenWare，引导程序和应用程序在同一个 HEX 中，也是回退的途径。它拒绝 0x4000 以下的地址，所以
+    Miniware 引导程序得以保留。它写入时不回读，文件的第一份副本总是以 <code>.ERR</code> 结束，之后它什么也不启动：请重新插拔设备 <span class="src m">实测</span>。</li>
+  <li><strong>崩溃或卡死</strong>会进入 OpenWare 引导程序：崩溃时写下记录并复位进入它，卡死则由看门狗复位进入 5&nbsp;s 的窗口 <span class="src m">实测</span>。</li>
+  <li>未测试：在 <code>flash-loader</code> 中途、名称写入之前复位，应该会打开 Miniware
+    磁盘 <span class="src h">推测</span>。烙铁的 Miniware 引导程序从未被读出：它做什么，来自原厂应用程序和焊台的引导程序。</li>
+</ul>
+
+<h2>供电：输入、节点、超级电容</h2>
+<ul>
+  <li><strong>VBUS 节点</strong>是公共点：USB-C 经自己的开关接入，充电座经它自己的开关接入，加热器从中取电，SC8815 的 VBUS 一侧也挂在它上面。加热器接在节点上，而不是超级电容上：脉冲期间节点电流上升 <span class="src m">实测</span>。</li>
+  <li><strong>USB-C</strong>：FUSB302 的仿制品 Etek ET7301BY，在软件 I²C 总线上协商 PD（SCL PB9，SDA PA7，地址 0x22），中断接在 PB13；其器件 ID 读出为 0x81 <span class="src m">实测</span>。VBUS 通过
+    PA5 上的 ÷11 分压器读取。PB4 把 VBUS 接到节点上：变换器停止时，PB4 为高则节点读数
+    4.85–4.90&nbsp;V，为低则 4.40–4.48&nbsp;V <span class="src m">实测</span>。PB4 闭合并不会切断节点：在 9&nbsp;V 协议下节点在 8.73–8.78&nbsp;V，在 12&nbsp;V 下在 11.75–11.83&nbsp;V
+    <span class="src m">实测</span>。所以当 5&nbsp;V 以上的协议有效时，OpenWare 从不运行 12&nbsp;V 反向模式：它会向电源倒灌。</li>
+  <li><strong>充电座</strong>：两个触点，通过 PA12 上的 ÷11 分压器读取。带二极管电荷泵的双 N-MOSFET WSD4066DN
+    把它们接到节点上 <span class="src p">照片</span>。当 PA2 输出 500&nbsp;Hz 1&nbsp;% 的 PWM，并且在其运行期间 PB8 被拉低几毫秒时，它打开；PB8 为高时无论 PWM 如何都保持关闭<span class="src m">实测</span>。充电座开关打开时，由 USB-C 供电的节点会在焊台断电的情况下把触点保持在
+    4.20–4.46&nbsp;V <span class="src m">实测</span>，所以在 OpenWare 中 USB-C 优先于充电座，只要 USB-C 上有电源，充电座开关就保持闭合。</li>
+  <li><strong>SC8815</strong>（Southchip），双向降压-升压变换器，位于第二条软件 I²C 总线上（SCL PB16，SDA PB17，地址 0x74），PSTOP 接在 PB14（高 = 停止，板上上拉），/CE 接在 PB15（低 = 开；没有它芯片不应答）<span class="src m">实测</span>。它的电感是 2.2&nbsp;µH 的“2R2” <span class="src p">照片</span>；根据原厂公式推算，它的电流分流电阻为：节点 5&nbsp;mΩ，超级电容 2&nbsp;mΩ。充电：电芯 4.1&nbsp;V，最大 3.05&nbsp;A。反向模式：节点 12.0&nbsp;V，节点输出最大 4.99&nbsp;A，超级电容输出最大 9.96&nbsp;A，与原厂固件设置一致；空载时它把节点保持在
+    12.13–12.20&nbsp;V <span class="src m">实测</span>。</li>
+  <li><strong>超级电容</strong>是 CDA LIC1840Q3R8757，一颗 3.8&nbsp;V、750&nbsp;F 的锂离子电容<span class="src p">照片</span>。按能量平衡，它是 620–700&nbsp;F，含引线在内 25–39&nbsp;mΩ
+    <span class="src m">实测</span>。OpenWare 在 2.6 到 4.1&nbsp;V 之间使用它：按标称
+    750&nbsp;F 计为 3745&nbsp;J，约 1&nbsp;Wh。PA8 上的一个 NTC 读取它的温度；NTC 位于超级电容上来自 Kerry Wong 的博客，而它接到 PA8 则没有验证。</li>
+  <li><strong>充电</strong>：用限流 1.9&nbsp;A 的 5.0&nbsp;V 台式电源，通过 USB-A 转 USB-C 线，约 8 分钟把超级电容从 2.6&nbsp;V 充到 4.09&nbsp;V；用电脑的 USB 口则需 44.6 分钟<span class="src m">实测</span>。原厂固件只有在 30&nbsp;W 或以上的 PD 协议下才从 USB-C 充电。</li>
+  <li><strong>电源保持</strong>：固件在复位后第一件事就是拉高 PA9，使自己保持开机 <span class="src c">原厂代码</span>。
+    OpenWare 在没有外部电源且没有蓝牙连接 7&nbsp;s 后松开。脱离 USB、与焊台连接时，烙铁靠超级电容保持
+    300&nbsp;°C 达 23&nbsp;s；没有连接时它约 9&nbsp;s 后关机<span class="src m">实测</span>。USB-C 上的 5&nbsp;V 会使它自行开机 <span class="src m">实测</span>。</li>
+</ul>
+
+<h2>加热</h2>
+<ul>
+  <li><strong>加热器</strong>在烙铁头中：冷态 4.10–4.13&nbsp;Ω，加热到 300&nbsp;°C 之后立即为 3.84–4.45&nbsp;Ω，中位数 4.19&nbsp;Ω <span class="src m">实测</span>。原厂固件接受 3.00–7.00&nbsp;Ω 的烙铁头。</li>
+  <li><strong>加热器开关</strong>由 PA3 打开：TMR0，100&nbsp;kHz，50&nbsp;%，仅在脉冲持续期间<span class="src c">原厂代码</span> <span class="src m">实测</span>。引脚卡在高电平不会使它保持导通；栅极上有电荷泵是 <span class="src h">推测</span>。</li>
+  <li><strong>PB1</strong>（PWM7，20.83&nbsp;kHz）限制加热器电流。从 12&nbsp;V 脉冲供电时：PB1 为低则通过全部电流，PB1 为高则剩下 28&nbsp;%，占空比使平均电流几乎线性减小；烙铁头的加热量按同样比例减少 <span class="src m">实测</span>。PB1 在全电压下对加热器斩波则是<span class="src h">推测</span>。原厂固件在 PD 低于 45&nbsp;W 的 USB-C 供电和充电座供电时运行它，在超级电容供电时保持关闭 <span class="src c">原厂代码</span>。</li>
+  <li><strong>热源</strong>：
+    <ul>
+      <li>超级电容，经 12&nbsp;V 反向模式。脉冲功率：按 SC8815 自带 ADC（VBUS × IBUS）为 27.5–29.0&nbsp;W，按 11.94²&nbsp;/&nbsp;4.19 约为 34&nbsp;W <span class="src m">实测</span>。这两个值取法不同，并不一致；ADC 在充电时读出的节点电流偏低 18&nbsp;%，而这一修正对反向模式并未验证。超级电容在 3.8&nbsp;V 时最多输出 8.4&nbsp;A，在
+        3.2&nbsp;V 时为 9.65–9.75&nbsp;A；</li>
+      <li>5&nbsp;V 的 USB 节点：脉冲中约 4.8&nbsp;W，足以达到约 150&nbsp;°C；</li>
+  <li>“直接取自线缆”：USB-C 的 9–12&nbsp;V 协议，电流 1&nbsp;A 或以上。OpenWare 直接从节点加热，每个脉冲都停止变换器，用 PB1 把加热器限制在协议范围内，并在脉冲之间充电；</li>
+  <li>充电座：5&nbsp;V 时最高 150&nbsp;°C；9–12&nbsp;V 时按焊台的预算，PB1 与之匹配。在
+        12&nbsp;V 的充电座上：PB1 为 76/128，2800&nbsp;mA 中加热器 1621&nbsp;mA、充电器 1171&nbsp;mA，约
+        25&nbsp;s 从 28 升到 250&nbsp;°C <span class="src m">实测</span>。</li>
+    </ul></li>
+  <li><strong>脉冲与读数</strong>：脉冲 0–200&nbsp;ms，由定时器中断结束；烙铁头在脉冲结束 45&nbsp;ms 后读取。脉冲刚结束时热电偶放大器处于饱和，10&nbsp;ms 时读数仍偏高 6–20&nbsp;°C，而脉冲最初的
+    6&nbsp;ms 几乎不加热烙铁头 <span class="src m">实测</span>。烙铁头读数达到 410&nbsp;°C 或更高时不发脉冲。</li>
+</ul>
+
+<h2>传感器</h2>
+<div class="table-wrap"><table>
+  <tr><th>对象</th><th>引脚</th><th>方式</th></tr>
+  <tr><td>烙铁头温度</td><td>PA15 (AIN5)</td><td>热电偶经放大器；T = −3.0·10⁻⁶·d² + 0.1209·d − 9.5 + 冷端，其中 d = V·1000/3300·4096 − 166 <span class="src c">原厂代码</span>。没有逐台校准；如果烙铁头是冷的，OpenWare 在复位一秒后把零点移到冷端</td></tr>
+  <tr><td>烙铁头电阻</td><td>PA15, PB0</td><td>在 PB0 上的电流源开与关时分别读取 PA15：R = ΔV·1000/91/0.45·0.818&nbsp;Ω <span class="src c">原厂代码</span> <span class="src m">实测</span></td></tr>
+  <tr><td>冷端</td><td>PA4 (AIN0)</td><td>NTC，163 点的表，−1 到 80&nbsp;°C；室温下读出 25.6&nbsp;°C <span class="src m">实测</span>。原厂表有两处笔误，最大偏差 1.9&nbsp;°C；OpenWare 已修正</td></tr>
+  <tr><td>超级电容温度</td><td>PA8 (AIN12)</td><td>NTC，覆盖 0–110&nbsp;°C 的表；室温下 25.0&nbsp;°C <span class="src m">实测</span>。OpenWare 在超过 50&nbsp;°C 以及传感器开路时停止充电；原厂固件的保护由于其代码中的一个错误而从不触发</td></tr>
+  <tr><td>USB-C 电压、充电座触点</td><td>PA5, PA12</td><td>÷11 分压器，每 100&nbsp;ms 一次</td></tr>
+  <tr><td>节点和电芯</td><td>SC8815 ADC</td><td>通过 I²C 每 200&nbsp;ms 读取 VBUS、VBAT、IBUS、IBAT；精度粗糙，IBUS 约偏低 18&nbsp;% <span class="src m">实测</span></td></tr>
+  <tr><td>运动</td><td>—</td><td>原厂固件在第一条 I²C 总线上轮询一个类似 LIS3DH 的加速度计 <span class="src c">原厂代码</span>，但那里只有 PD 芯片应答 <span class="src m">实测</span>：看来没有加速度计</td></tr>
+</table></div>
+<p>ADC 根据溢出选择增益（0、−6、−12&nbsp;dB），并根据芯片自带的常数校准，原厂固件和 OpenWare 相同。烙铁头读数有多准：用 Sn63/Pb37 在烙铁头边缘 183&nbsp;°C 熔化时，烙铁读数约为 160&nbsp;°C；烙铁显示保持“300&nbsp;°C”时，外部热电偶在烙铁头末端读出 337–357&nbsp;°C。目前只做过一次熔化测试 <span class="src m">实测</span>。</p>
+
+<h2>手柄</h2>
+<ul>
+  <li><strong>BOOST 按钮</strong>在 PA0 上，按下为低。原厂：离开充电座时按住，400&nbsp;°C；短按三次，关闭；把 USB-C 插入电脑时按住，进入 Miniware 引导程序。OpenWare 每 20&nbsp;ms 轮询一次。</li>
+  <li>尾部的 <strong>LED</strong> 在 PB12 上，高 = 亮 <span class="src c">原厂代码</span>。OpenWare 按超级电容的能量让它在
+    500&nbsp;ms 周期的一部分时间内点亮：空时一直亮，满时 25&nbsp;ms。</li>
+  <li><strong>蓝牙</strong>：烙铁是外设，一路连接。原厂：名称 <code>TS1C_xxxx</code>，服务 0xFFE0。
+    OpenWare：名称 <code>TS1C-XXXXXXXX</code>，Nordic UART 服务，SCPI 文本命令，每 50&nbsp;ms 广播一次，功率
+    0&nbsp;dBm。焊台连接期间，烙铁不广播 <span class="src m">实测</span>。</li>
+  <li><strong>USB</strong> 通过尾部的 USB-C（PB10/PB11）。原厂应用程序不启动 USB；OpenWare 是串口（USB 1209:0002）。没有外部电源时，烙铁的 USB 尽管设备已列出，却以 I/O 错误应答；原因不明。</li>
+  <li>没有屏幕，也没有蜂鸣器。</li>
+</ul>
+
+<h2>引脚表</h2>
+<div class="table-wrap"><table>
+  <tr><th>引脚</th><th>连接的内容</th></tr>
+  <tr><td>PA0</td><td>BOOST 按钮 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA2</td><td>充电座开关 PWM，500&nbsp;Hz 1&nbsp;% <span class="src m">实测</span></td></tr>
+  <tr><td>PA3</td><td>加热器脉冲，100&nbsp;kHz 50&nbsp;% <span class="src m">实测</span></td></tr>
+  <tr><td>PA4</td><td>AIN0：冷端 NTC <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA5</td><td>AIN1：USB-C VBUS ÷11 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA6</td><td>PWM4，始终保持关闭；用途不明 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA7</td><td>PD 芯片 I²C 的 SDA <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA8</td><td>AIN12：超级电容 NTC <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA9</td><td>电源保持，高 = 保持开机 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA10, PA11</td><td>32&nbsp;768&nbsp;Hz 晶振 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA12</td><td>AIN2：充电座触点 ÷11 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PA15</td><td>AIN5：热电偶放大器；烙铁头电阻 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB0</td><td>烙铁头电阻测量用的电流源 <span class="src c">原厂代码</span> <span class="src m">实测</span></td></tr>
+  <tr><td>PB1</td><td>PWM7，加热器限流器，仅在脉冲期间 <span class="src m">实测</span></td></tr>
+  <tr><td>PB2</td><td>PWM8，由原厂固件设置但未使用 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB4</td><td>USB-C VBUS 到节点，高 = 开 <span class="src m">实测</span></td></tr>
+  <tr><td>PB8</td><td>充电座开关锁存，高则保持闭合 <span class="src m">实测</span></td></tr>
+  <tr><td>PB9</td><td>PD 芯片 I²C 的 SCL <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB10, PB11</td><td>USB D−、D+ <span class="src m">实测</span></td></tr>
+  <tr><td>PB12</td><td>尾部 LED <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB13</td><td>PD 芯片中断 <span class="src c">原厂代码</span></td></tr>
+  <tr><td>PB14</td><td>SC8815 PSTOP，高 = 停止，板上上拉 <span class="src m">实测</span></td></tr>
+  <tr><td>PB15</td><td>SC8815 /CE，低 = 开 <span class="src m">实测</span></td></tr>
+  <tr><td>PB16, PB17</td><td>SC8815 I²C；同时是 CH579 的调试引脚 <span class="src c">原厂代码</span></td></tr>
+</table></div>
+
+<h2>固件如何驱动</h2>
+<ul>
+  <li><strong>节奏</strong>：100&nbsp;ms 的主节拍每拍读取 USB-C、充电座触点和 CC 电平，每
+    200&nbsp;ms 读取 SC8815，温度每秒读取一次。充电每拍决策。PD 运行在 1&nbsp;ms 的定时器中断中，优先级最低；另一个定时器中断结束每个加热器脉冲。</li>
+  <li><strong>调节器</strong>（单位为 0.1&nbsp;°C 和 50&nbsp;µs）：输出 = 6·e + I + 110，上限 4000，即 200&nbsp;ms 的脉冲。新的设定温度比烙铁头高出 20&nbsp;°C 以上时，全功率加热到距设定温度 5&nbsp;°C 处，然后积分从零开始。台架上：从冷态到比 300&nbsp;°C 低 5&nbsp;°C 处用 15.0&nbsp;s，过冲 1.4&nbsp;°C，从 150 到 300&nbsp;°C 用
+    6.9&nbsp;s，保持 300&nbsp;°C 的波动在 ±0.5&nbsp;°C 以内，而原厂调节器为 ±1.75&nbsp;°C
+    <span class="src m">实测</span>。</li>
+  <li><strong>热量从哪里来</strong>在一处决定：超级电容经 12&nbsp;V 反向模式，或者正在给它充电的输入。输入用于：在充电座上、在 9–12&nbsp;V 的 USB-C 协议下，以及静止时（离开充电座、
+    5&nbsp;V、充电时 150&nbsp;°C）；其余情况用超级电容。从它切换到 USB 约需 2&nbsp;s，切回约 1&nbsp;s <span class="src m">实测</span>。“在充电座上”由焊台通过蓝牙发来的充电座指令字决定，没有连接时则由触点在 4&nbsp;V 或以上判断。</li>
+  <li><strong>充电</strong>：USB-C 优先于充电座；SC8815 在输入开关打开之前以 PSTOP 为高进行设置并回读；充电结束按输入电流判断（原厂固件用电芯电流，而在较弱的 5&nbsp;V 下它会立即报告充满）。</li>
+  <li><strong>保护</strong>：SC8815 不再应答、超级电容低于 2.6&nbsp;V、节点低于 10.8&nbsp;V，或者 2&nbsp;s 的满脉冲使烙铁头升高不到 5&nbsp;°C 时，加热停止。从 410&nbsp;°C 起不发脉冲。低于 2.98&nbsp;V 时在下次充电之前没有增强。超级电容超过 50&nbsp;°C 或其传感器开路时停止充电。加热在启动、拿起或最后一次按键后 2400&nbsp;s 关闭，如果加热是通过蓝牙启动的，则在连接断开时关闭。看门狗约 1&nbsp;s。原厂固件没有自己的焊台就根本不加热，并在
+    7&nbsp;s 后关机。</li>
+</ul>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project/openware-ts1c">GitHub 上的 openware-ts1c</a> · MIT 许可证
+</footer>
+
+</body>
+</html>
