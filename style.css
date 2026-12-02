@@ -199,6 +199,29 @@ h2 {
 .tip strong { display: block; margin-bottom: 8px; color: #fff; }
 .tip p { margin: 0; color: var(--dim); font-size: 15px; }
 
+.vote {
+  margin: 24px 0;
+  padding: 40px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.vote h2 { margin-top: 0; }
+.vote > p { max-width: 720px; }
+.poll { margin: 20px 0 0; padding: 0; list-style: none; }
+.poll li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.poll li:last-child { border-bottom: 0; }
+.poll a { font-weight: 600; }
+.poll .what { color: var(--dim); font-size: 15px; }
+.poll .votes { margin-left: auto; font-weight: 600; white-space: nowrap; }
+
 .donate {
   margin: 24px 0 48px;
   padding: 40px;
@@ -233,7 +256,7 @@ footer {
   .hero { padding-top: 40px; }
   .project { grid-template-columns: 1fr; gap: 28px; padding: 24px 20px; }
   .notes { grid-template-columns: 1fr; }
-  .donate { padding: 24px 20px; }
+  .donate, .vote { padding: 24px 20px; }
   .wallets code { font-size: 13px; }
   .devices { padding: 24px 20px; }
   .matrix { font-size: 14px; }
