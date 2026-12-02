@@ -42,3 +42,11 @@ https://openware-project.github.io/, напишет там описание, п�
 | Картинки — копии в `img/`, не ссылки на чужие репозитории | файлы в `ts1c_fw` и `mhp50_fw` правят другие сессии, пути могут уехать | горячие ссылки на raw.githubusercontent.com |
 | Версии релизов на странице не пишутся, ссылка ведёт на страницу релизов | номер на странице устаревал бы с каждым релизом | запрос к API GitHub из браузера — JS ради одного числа |
 | Только английский | README обеих прошивок английские | — |
+| Описание организации: «Rewriting the bad firmware of Miniware's excellent hardware: the TS1C soldering station and iron, the MHP50 hot plate», сайт — https://openware-project.github.io/ | фраза из README обеих прошивок | — |
+
+## 4. Подводные камни
+
+- headless Chrome не открывает окно уже ~500 px: снимок с `--window-size=390,…` выходит обрезанным справа, а не
+  вёрсткой телефона. Ширина телефона — через рамку `tools/phone.html` (`make shots`).
+- Корень https://openware-project.github.io/openware-mhp50/ — 404 (это забота репозитория плитки); на сайте ссылки ведут
+  прямо на `app/` и `emulator/`.
