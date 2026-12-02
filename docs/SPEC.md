@@ -16,15 +16,20 @@ https://openware-project.github.io/, напишет там описание, п�
 ## 2. Что есть (проверено 2 декабря 2026)
 
 - `curl -s -o /dev/null -w '%{http_code}' https://openware-project.github.io/` → 404: сайта организации не было.
+- openware@vvzvlad.xyz: MX домена — Fastmail (`in1-smtp.messagingengine.com`); на RCPT TO сервер ответил `250 2.1.5 Ok`
+  после серого списка — но так же и на случайный несуществующий адрес домена: похоже, ящик собирает всю почту домена.
+- FCC: у Miniware (Guangzhou e-Design, код 2ATIF, https://fccid.io/2ATIF) шесть заявок — TS1C-P, TS1C-S и четыре MDP;
+  MHP50 нет (поиск «MHP50» на fccid.io пуст). Фото платы MHP50 — в https://github.com/Ralim/IronOS/issues/1872 (SimGas,
+  первое сообщение, 9 фото, плата V0.7A); EEVblog и Elektor фото внутренностей не имеют.
 - `gh api orgs/openware-project` → `description: null`, `blog: null`.
 - Репозитории организации (`gh repo list openware-project`):
   - `openware-ts1c` — «Alternative firmware for the Miniware TS1C cordless soldering station and iron». Код —
     `/Users/vvzvlad/Data/Projects/ts1c_fw`, публикуется из Gitea `projects/openware-ts1c` зеркалом на GitHub. Pages
     собирает workflow (`build_type: workflow`): приложение https://openware-project.github.io/openware-ts1c/ (200),
-    эмулятор https://openware-project.github.io/openware-ts1c/emulator/ (200). Релизы v0.1.0–v0.3.0.
+    эмулятор https://openware-project.github.io/openware-ts1c/emulator/ (200). Релизы v0.1.0–v0.4.0.
   - `openware-mhp50` — «Alternative firmware for the Miniware MHP50 mini hot plate, with G-code heating profiles». Код —
-    `/Users/vvzvlad/Data/Projects/mhp50_fw`, пушится прямо на GitHub. Pages — legacy из `main:/docs`; корня у него нет:
-    https://openware-project.github.io/openware-mhp50/ → 404, хотя это homepage репозитория; приложение
+    `/Users/vvzvlad/Data/Projects/mhp50_fw`, пушится прямо на GitHub. Pages — legacy из `main:/docs`; корень
+    https://openware-project.github.io/openware-mhp50/ (homepage репозитория) переадресует на `#mhp50` главной; приложение
     https://openware-project.github.io/openware-mhp50/app/ и эмулятор https://openware-project.github.io/openware-mhp50/emulator/
     → 200. Релизы v0.1.0, v0.1.1.
 - Тексты лендинга взяты из README обоих репозиториев: строка «OpenWare is a project to rewrite the bad firmware of
@@ -43,10 +48,19 @@ https://openware-project.github.io/, напишет там описание, п�
 | Версии релизов на странице не пишутся, ссылка ведёт на страницу релизов | номер на странице устаревал бы с каждым релизом | запрос к API GitHub из браузера — JS ради одного числа |
 | Только английский | README обеих прошивок английские | — |
 | Описание организации: «Rewriting the bad firmware of Miniware's excellent hardware: the TS1C soldering station and iron, the MHP50 hot plate», сайт — https://openware-project.github.io/ | фраза из README обеих прошивок | — |
+| Пожертвования — владелец: «сделай там плиз пожертвования на покупку новых девайсов, через крипту. посоздавать кошельки во всех основных сетях и напиши что обязуюсь все пожертвования тратить на покупку новых устройств miniware для написания прошивок. если есть целевые пожертования, то пусть пишут на openware@vvzvlad.xyz» | — | — |
+| Сети (я решил): Bitcoin, EVM (один адрес: Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base), Tron, Solana, TON, Litecoin | основные сети для пожертвований; USDT/USDC ходят по ним же | Monero, Dogecoin — не делал |
+| Ключи (я решил): одна фраза BIP39 на Bitcoin, Litecoin, EVM, Tron, Solana — Vaultwarden `openware/donations/bip39`; мнемоника TON (Tonkeeper) — `openware/donations/ton`; организация Infra, коллекция Infra logins. Пути и адреса — в заметках записей | одна фраза импортируется в обычные кошельки; у TON свой формат мнемоники | — |
+| Страницы устройств — владелец: «еще надо сделать странички у устройств со схемотехникой, где расписать, че там внутри и как управляется, с блок-схемой и тыды»; образец формы — «можешь смотреть на схемы вот тут https://habr.com/en/articles/599791/» (статья о железе Flipper Zero: общая блок-схема, потом по блокам); выжимки по железу — «можешь доебаться до сессий которые писали прошивку, пусть тебе сделают выжимку по HW»; фото — «так у fcc должы быть же», «ну тогда ссылки накидай на то, где есть фотки» | — | — |
+| Страница про эмуляторы — владелец: «еще напиши как устроен эмулятор» | — | — |
+| Страницы: `ts1c-station.html`, `ts1c-iron.html`, `mhp50.html`, `emulators.html`; блок-схемы — Graphviz (`diagrams/*.dot` → `img/*.svg`, `make diagrams`) (я решил) | без JS на странице; схема правится текстом | рисовать SVG руками — координаты на каждую правку; Mermaid — JS на странице |
+| Демо приложений — владелец: «https://openware-project.github.io/openware-mhp50/app/?demo=idle ссылку на демо-режим программы для телефона тоже надо сделать»; кнопки App demo: TS1C `?demo=heat`, MHP50 `app/?demo=idle` | у приложения TS1C демо уже есть (`?demo=heat`, `off`, `hold`, `boost`, `idle`…), просить сессию паяльника не о чем | — |
+| Таблица устройств — владелец: «еще список устройств сделай таблчикой, где будет типа паритет с родной прошивкой, приложение для телефона, возможность управления по usb, чтобы было видно что поддерживаем, а что нет»; секция «What works» на главной, строки — станция TS1C, паяльник TS1C, плитка MHP50 | данные — от сессий `ts1c-fw/session-768` (v0.4.0, README и `fw/app/cmd_*.c`) и `mhp50-fw/session-2` (README), сверены с README | — |
+| Голосование — владелец: «оооо, сделай еще голосование, какое устройство следующим переписывать» | — | — |
 
 ## 4. Подводные камни
 
 - headless Chrome не открывает окно уже ~500 px: снимок с `--window-size=390,…` выходит обрезанным справа, а не
   вёрсткой телефона. Ширина телефона — через рамку `tools/phone.html` (`make shots`).
-- Корень https://openware-project.github.io/openware-mhp50/ — 404 (это забота репозитория плитки); на сайте ссылки ведут
-  прямо на `app/` и `emulator/`.
+- Корень https://openware-project.github.io/openware-mhp50/ переадресует на `#mhp50` главной (`docs/index.html` в
+  `mhp50_fw`); на сайте ссылки ведут прямо на `app/` и `emulator/`.

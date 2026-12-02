@@ -4,13 +4,22 @@
 
 ## Структура проекта
 
-- `index.html`, `style.css` — вся страница, без сборки и JS; `.nojekyll` — Pages отдаёт файлы как есть
+- `index.html`, `style.css` — главная: карточки прошивок, таблица «What works», пожертвования; без сборки и JS;
+  `.nojekyll` — Pages отдаёт файлы как есть
+- `ts1c-station.html`, `ts1c-iron.html`, `mhp50.html` — что внутри устройств и как прошивка ими управляет; факты — из
+  выжимок по железу, которые прислали сессии прошивок (`ts1c-fw/…`, `mhp50-fw/…`), у каждого значок источника (`.src`:
+  `m` замер, `c` стоковый код, `t` тред IronOS, `p` фото, `h` догадка)
+- `emulators.html` — как устроены эмуляторы обеих прошивок
+- `diagrams/*.dot` → `img/*.svg` — блок-схемы, Graphviz (`make diagrams`); выводы — внутри блоков, не на рёбрах
+- `img/ts1c-station-0*.jpg`, `img/ts1c-iron-0*.jpg` — внутренние фото из заявок FCC (2ATIFTS1C-S, 2ATIFTS1C-P); у
+  MHP50 заявки FCC нет, фото — ссылкой на IronOS #1872
 - `img/logo.svg` — копия `docs/logo.svg` из `/Users/vvzvlad/Data/Projects/mhp50_fw`
 - `img/ts1c-*.png`, `img/mhp50-*.png` — копии снимков экранов из `docs/screens/` в `ts1c_fw` и `mhp50_fw`
   (`ts1c-flow` ← `flow_hold.png`, `ts1c-dial` ← `dial_heat.png`, `mhp50-run` ← `program_run.png`, `mhp50-list` ←
   `list_home.png`); их рисует `make screens` в тех репозиториях, а сами репозитории правят другие сессии — здесь не трогать
 - `tools/phone.html` — рамка 390 px для `make shots`: headless Chrome не открывает окно уже ~500 px
-- `Makefile` — `make serve` (http://localhost:8000), `make shots` (`build/desktop.png` 1440 px, `build/phone.png` 390 px)
+- `Makefile` — `make serve` (http://localhost:8000), `make diagrams`, `make shots PAGE=<страница>` (`build/desktop.png`
+  1440 px, `build/phone.png` 390 px)
 
 ## Публикация
 
@@ -20,14 +29,17 @@
 - Описание и сайт организации — `gh api -X PATCH orgs/openware-project -f description=... -f blog=...` (токен `gh`
   владельца, роль admin).
 - Ссылки на приложения и эмуляторы прошивок: `openware-ts1c/` и `openware-ts1c/emulator/`, `openware-mhp50/app/` и
-  `openware-mhp50/emulator/`. Корень `openware-mhp50/` отвечает 404 (Pages из `main:/docs`, `index.html` там нет); в
-  `mhp50_fw` коммит b45c356 (`docs/index.html`) переадресует его на `https://openware-project.github.io/#mhp50`, пока
-  не запушен. Якорь `#mhp50` поэтому не переименовывать.
+  `openware-mhp50/emulator/`; демо приложений — `openware-ts1c/?demo=heat`, `openware-mhp50/app/?demo=idle`. Корень
+  `openware-mhp50/` переадресует на `https://openware-project.github.io/#mhp50` (`docs/index.html` в `mhp50_fw`), поэтому
+  якорь `#mhp50` не переименовывать.
+- Пожертвования: ключи кошельков — Vaultwarden `openware/donations/bip39` (Bitcoin, Litecoin, EVM, Tron, Solana) и
+  `openware/donations/ton`, пути и адреса — в заметках записей. Адрес на странице меняется только вместе с записью.
 
 ## Соглашения
 
 - Тексты сайта, комментарии и сообщения коммитов — на английском. Отчёты пользователю в чате — на русском.
-- Каждое утверждение о прошивке на странице — из README её репозитория; изменилось там — поправить здесь (правило
-  агента, создавшего сайт, не слово владельца).
+- Каждое утверждение о прошивке на странице — из README её репозитория (таблица «What works» и страницы устройств — ещё
+  из ответов сессий прошивок, сверенных с README); изменилось там — поправить здесь (правило агента, создавшего сайт, не
+  слово владельца).
 - Повторяющиеся действия — через `make`-таргеты.
 - Ветка по умолчанию — `main`.
