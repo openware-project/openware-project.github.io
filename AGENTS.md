@@ -15,7 +15,8 @@
 ## Публикация
 
 - Репозиторий — `github.com/openware-project/openware-project.github.io`, прямо на GitHub, без Gitea; Pages собирает
-  ветку `main`, корень. Пуш в `main` выкладывает сайт через минуту-две.
+  ветку `main`, корень. Пуш в `main` выкладывает сайт: первая сборка открылась меньше чем через минуту после пуша
+  (`gh api repos/openware-project/openware-project.github.io/pages --jq .status` → `built`).
 - Описание и сайт организации — `gh api -X PATCH orgs/openware-project -f description=... -f blog=...` (токен `gh`
   владельца, роль admin).
 - Ссылки на приложения и эмуляторы прошивок: `openware-ts1c/` и `openware-ts1c/emulator/`, `openware-mhp50/app/` и
