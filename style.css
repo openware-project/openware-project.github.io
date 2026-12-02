@@ -165,26 +165,39 @@ h2 {
 .devices > p { margin: 0 0 16px; color: var(--dim); }
 
 .matrix { width: 100%; border-collapse: collapse; font-size: 15px; }
-.matrix th, .matrix td { text-align: left; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--line); }
-.matrix thead th { color: var(--dim); font-weight: 600; }
-.matrix tbody th { white-space: nowrap; }
+.matrix th, .matrix td { text-align: left; vertical-align: middle; padding: 12px; border-bottom: 1px solid var(--line); }
+.matrix thead th { color: var(--dim); font-weight: 600; vertical-align: bottom; }
 .matrix tbody tr:last-child > * { border-bottom: 0; }
-.matrix td { color: var(--dim); }
 
-/* Status pill opening each cell. */
+/* The answer in a cell: a pill that opens its details in a popover. */
 .st {
-  display: block;
-  width: fit-content;
-  margin-bottom: 6px;
-  padding: 1px 9px;
+  padding: 2px 11px;
   border: 1px solid;
   border-radius: 999px;
-  font-size: 13px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.st:hover { filter: brightness(1.25); }
 .st.yes { color: #6ee7a8; border-color: #2f6b4f; }
 .st.part { color: var(--heat-hi); border-color: #6b5a22; }
 .st.no { color: #ff7a7a; border-color: #6b2f2f; }
+
+.tip {
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 18px 20px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+.tip::backdrop { background: rgb(0 0 0 / 0.45); }
+.tip strong { display: block; margin-bottom: 8px; color: #fff; }
+.tip p { margin: 0; color: var(--dim); font-size: 15px; }
 
 .donate {
   margin: 24px 0 48px;
@@ -222,15 +235,10 @@ footer {
   .notes { grid-template-columns: 1fr; }
   .donate { padding: 24px 20px; }
   .wallets code { font-size: 13px; }
-  /* The device table becomes one card per device: a cell takes its column name from data-label. */
   .devices { padding: 24px 20px; }
-  .matrix thead { display: none; }
-  .matrix, .matrix tbody, .matrix tr, .matrix th, .matrix td { display: block; }
-  .matrix tr { padding: 8px 0 16px; border-bottom: 1px solid var(--line); }
-  .matrix tbody tr:last-child { border-bottom: 0; padding-bottom: 0; }
-  .matrix th, .matrix td { padding: 6px 0; border: 0; }
-  .matrix tbody th { font-size: 18px; }
-  .matrix td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--text); font-weight: 600; }
+  .matrix { font-size: 14px; }
+  .matrix th, .matrix td { padding: 10px 6px; }
+  .st { font-size: 13px; padding: 2px 8px; white-space: normal; border-radius: 10px; }
 }
 
 /* ---- Inner pages: device hardware and emulators ---- */

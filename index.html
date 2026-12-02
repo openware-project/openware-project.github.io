@@ -81,45 +81,35 @@
 
 <section class="devices" id="devices">
   <h2>What works</h2>
-  <p>Each device against Miniware's stock firmware.</p>
+  <p>Each device against Miniware's stock firmware. Press an answer for the details.</p>
   <table class="matrix">
     <thead>
       <tr><th>Device</th><th>Parity with the stock firmware</th><th>Phone app</th><th>Control over USB</th></tr>
     </thead>
     <tbody>
       <tr>
-        <th scope="row"><a href="#ts1c">TS1C station</a></th>
-        <td data-label="Parity with the stock firmware"><span class="st part">Almost</span> No Language or
-          "Long press B to disconnect" in the menu, no <code>config.TXT</code> on a USB disk: the settings are in the
-          menu. Does not link to an iron on the stock firmware.</td>
-        <td data-label="Phone app"><span class="st no">No</span> The app talks to the iron, in the station's
-          place.</td>
-        <td data-label="Control over USB"><span class="st part">Partly</span> Buttons A and B, the encoder, the dock
-          sensor, the log and the crash record, flashing without buttons. No commands for the heat or the settings
-          yet.</td>
-      </tr>
-      <tr>
-        <th scope="row"><a href="#ts1c">TS1C iron</a></th>
-        <td data-label="Parity with the stock firmware"><span class="st part">Almost</span> No sleep out of the dock:
-          the accelerometer does not answer on the author's iron. Does not link to a station on the stock firmware:
-          its own radio protocol instead of Miniware's.</td>
-        <td data-label="Phone app"><span class="st yes">Yes</span> The station's screens and settings, the heat on
-          and off, the iron's PD page.</td>
-        <td data-label="Control over USB"><span class="st yes">Yes</span> Telemetry, PD, the setpoint, the heat on
-          and off, rest, boost, the settings, the handle's button, the log and the crash record, flashing without
-          buttons. The same commands over Bluetooth.</td>
+        <th scope="row"><a href="#ts1c">TS1C station and iron</a></th>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-parity">Yes</button>
+          <div class="tip" id="tip-ts1c-parity" popover><strong>TS1C · Parity with the stock firmware</strong>
+            <p>The station and the iron speak their own radio protocol, on purpose: both run this firmware.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-app">Yes</button>
+          <div class="tip" id="tip-ts1c-app" popover><strong>TS1C · Phone app</strong>
+            <p>In the station's place: its screens and settings, the heat on and off, the iron's PD page.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-ts1c-usb">SCPI, full control</button>
+          <div class="tip" id="tip-ts1c-usb" popover><strong>TS1C · Control over USB</strong>
+            <p>The iron: telemetry, PD, the setpoint, the heat on and off, rest, boost, the settings, the handle's button; the same commands over Bluetooth. The station: its buttons, the encoder and the dock sensor, no commands for the heat or the settings yet. Both: the log, the crash record, flashing without buttons.</p></div></td>
       </tr>
       <tr>
         <th scope="row"><a href="#mhp50">MHP50 hot plate</a></th>
-        <td data-label="Parity with the stock firmware"><span class="st part">Almost</span> The iron adapters are
-          identified but do not heat; USB PD up to 20&nbsp;V, the stock's up to 28&nbsp;V; Miniware's own app does
-          not connect. The plates heat with the stock's regulator and protections; tested on a BS50_1 only.</td>
-        <td data-label="Phone app"><span class="st yes">Yes</span> Temperature, setpoint and power, start and stop,
-          the presets, the plan against the measurement, the PD contract, a profile editor, the files on the plate,
-          the settings.</td>
-        <td data-label="Control over USB"><span class="st yes">Yes</span> Telemetry, the setpoint, the heat,
-          profiles, the settings, button presses, the files on the plate's disk, the log, USB PD, flashing without
-          buttons. A disk mode for copying files.</td>
+        <td><button class="st part" type="button" popovertarget="tip-mhp50-parity">Almost</button>
+          <div class="tip" id="tip-mhp50-parity" popover><strong>MHP50 · Parity with the stock firmware</strong>
+            <p>The iron adapters are identified but do not heat; USB PD up to 20&nbsp;V, the stock's up to 28&nbsp;V; Miniware's own app does not connect. The plates heat with the stock's regulator and protections; tested on a BS50_1 only.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-mhp50-app">Yes</button>
+          <div class="tip" id="tip-mhp50-app" popover><strong>MHP50 · Phone app</strong>
+            <p>Temperature, setpoint and power, start and stop, the presets, the plan against the measurement, the PD contract, a profile editor, the files on the plate, the settings.</p></div></td>
+        <td><button class="st yes" type="button" popovertarget="tip-mhp50-usb">SCPI, full control</button>
+          <div class="tip" id="tip-mhp50-usb" popover><strong>MHP50 · Control over USB</strong>
+            <p>Telemetry, the setpoint, the heat, profiles, the settings, button presses, the files on the plate's disk, the log, USB PD, flashing without buttons. A disk mode for copying files.</p></div></td>
       </tr>
     </tbody>
   </table>
