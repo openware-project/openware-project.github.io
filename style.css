@@ -258,6 +258,7 @@ footer {
 
 @media (max-width: 820px) {
   .hero { padding-top: 40px; }
+  .hero .lang { margin-top: -16px; }
   .project { grid-template-columns: 1fr; gap: 28px; padding: 24px 20px; }
   .notes { grid-template-columns: 1fr; }
   .donate, .vote { padding: 24px 20px; }
@@ -280,6 +281,11 @@ footer {
   gap: 12px 28px;
 }
 .topbar img { height: 40px; width: auto; display: block; }
+
+/* Language switcher: the same page in English, Russian and Chinese. */
+.lang { display: flex; gap: 14px; margin-left: auto; font-size: 14px; font-weight: 600; }
+.lang a[aria-current] { color: var(--text); }
+.hero .lang { justify-content: flex-end; margin: -44px 0 20px; }
 .topbar nav { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 15px; font-weight: 600; }
 
 .doc { max-width: 900px; margin: 0 auto; padding: 8px 24px 56px; }
