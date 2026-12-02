@@ -154,6 +154,38 @@ h2 {
 .notes h3 { margin: 0 0 8px; color: #fff; font-size: 19px; }
 .notes p { margin: 0; color: var(--dim); }
 
+.devices {
+  margin: 24px 0;
+  padding: 40px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.devices h2 { margin-top: 0; }
+.devices > p { margin: 0 0 16px; color: var(--dim); }
+
+.matrix { width: 100%; border-collapse: collapse; font-size: 15px; }
+.matrix th, .matrix td { text-align: left; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--line); }
+.matrix thead th { color: var(--dim); font-weight: 600; }
+.matrix tbody th { white-space: nowrap; }
+.matrix tbody tr:last-child > * { border-bottom: 0; }
+.matrix td { color: var(--dim); }
+
+/* Status pill opening each cell. */
+.st {
+  display: block;
+  width: fit-content;
+  margin-bottom: 6px;
+  padding: 1px 9px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.st.yes { color: #6ee7a8; border-color: #2f6b4f; }
+.st.part { color: var(--heat-hi); border-color: #6b5a22; }
+.st.no { color: #ff7a7a; border-color: #6b2f2f; }
+
 footer {
   padding-top: 24px;
   padding-bottom: 48px;
@@ -167,6 +199,15 @@ footer {
   .hero { padding-top: 40px; }
   .project { grid-template-columns: 1fr; gap: 28px; padding: 24px 20px; }
   .notes { grid-template-columns: 1fr; }
+  /* The device table becomes one card per device: a cell takes its column name from data-label. */
+  .devices { padding: 24px 20px; }
+  .matrix thead { display: none; }
+  .matrix, .matrix tbody, .matrix tr, .matrix th, .matrix td { display: block; }
+  .matrix tr { padding: 8px 0 16px; border-bottom: 1px solid var(--line); }
+  .matrix tbody tr:last-child { border-bottom: 0; padding-bottom: 0; }
+  .matrix th, .matrix td { padding: 6px 0; border: 0; }
+  .matrix tbody th { font-size: 18px; }
+  .matrix td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--text); font-weight: 600; }
 }
 
 /* ---- Inner pages: device hardware and emulators ---- */
