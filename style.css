@@ -107,6 +107,10 @@ h2 {
 
 .links { display: flex; flex-wrap: wrap; gap: 10px; }
 
+/* A project card's four actions: what needs no device in the first row, what needs one in the second. */
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 480px; }
+.actions .btn { display: flex; align-items: center; justify-content: center; text-align: center; }
+
 .btn {
   display: inline-block;
   padding: 10px 18px;
