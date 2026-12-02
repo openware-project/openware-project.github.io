@@ -28,9 +28,9 @@ img/%.svg: diagrams/%.dot
 
 shots:
 	mkdir -p build
-	$(HEADLESS) --window-size=1440,6000 --screenshot=$(CURDIR)/build/desktop.png file://$(CURDIR)/$(PAGE)
-	$(HEADLESS) --window-size=800,9000 --screenshot=$(CURDIR)/build/phone-frame.png "file://$(CURDIR)/tools/phone.html?$(PAGE)"
-	python3 -c "from PIL import Image; Image.open('build/phone-frame.png').crop((0, 0, 390, 9000)).save('build/phone.png')"
+	$(HEADLESS) --window-size=1440,14000 --screenshot=$(CURDIR)/build/desktop.png file://$(CURDIR)/$(PAGE)
+	$(HEADLESS) --window-size=800,24000 --screenshot=$(CURDIR)/build/phone-frame.png "file://$(CURDIR)/tools/phone.html?$(PAGE)"
+	python3 -c "from PIL import Image; Image.open('build/phone-frame.png').crop((0, 0, 390, 24000)).save('build/phone.png')"
 	rm build/phone-frame.png
 
 clean:
