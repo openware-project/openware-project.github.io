@@ -186,6 +186,27 @@ h2 {
 .st.part { color: var(--heat-hi); border-color: #6b5a22; }
 .st.no { color: #ff7a7a; border-color: #6b2f2f; }
 
+.donate {
+  margin: 24px 0 48px;
+  padding: 40px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.donate h2 { margin-top: 0; }
+.donate > p { max-width: 720px; }
+
+.wallets { margin: 24px 0 0; display: grid; gap: 14px; }
+.wallets dt { color: var(--dim); font-size: 15px; }
+.wallets dd { margin: 2px 0 0; }
+/* Addresses: one click selects the whole address, long ones wrap on phones. */
+.wallets code {
+  user-select: all;
+  word-break: break-all;
+  font-size: 15px;
+  color: var(--text);
+}
+
 footer {
   padding-top: 24px;
   padding-bottom: 48px;
@@ -199,6 +220,8 @@ footer {
   .hero { padding-top: 40px; }
   .project { grid-template-columns: 1fr; gap: 28px; padding: 24px 20px; }
   .notes { grid-template-columns: 1fr; }
+  .donate { padding: 24px 20px; }
+  .wallets code { font-size: 13px; }
   /* The device table becomes one card per device: a cell takes its column name from data-label. */
   .devices { padding: 24px 20px; }
   .matrix thead { display: none; }
