@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why not IronOS — OpenWare</title>
+<meta name="description" content="Why OpenWare is a firmware of its own for the Miniware TS1C and MHP50 and not IronOS support for them: the licence, the time, FreeRTOS and the architecture.">
+<link rel="stylesheet" href="style.css">
+<script src="https://rybbit.vvzvlad.xyz/api/script.js" defer data-site-id="7"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C station</a>
+    <a href="ts1c-iron.html">TS1C iron</a>
+    <a href="mhp50.html">MHP50 plate</a>
+    <a href="emulators.html">Emulators</a>
+    <a href="scpi.html">Commands</a>
+    <a href="why-not-ironos.html">Why not IronOS</a>
+  </nav>
+  <nav class="lang" aria-label="Language"><a href="why-not-ironos.html" aria-current="page">EN</a><a href="ru/why-not-ironos.html" lang="ru">RU</a><a href="zh/why-not-ironos.html" lang="zh-Hans">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>Why not IronOS</h1>
+<p class="lead"><a href="https://github.com/Ralim/IronOS">IronOS</a> is the open firmware for Miniware's earlier tools:
+  the TS100, TS80, TS80P and TS101 irons and the MHP30 hot plate. OpenWare is not a port of it but a firmware of its own
+  for the TS1C and the MHP50, and people ask why. Here are my reasons.</p>
+
+<h2>The licence</h2>
+<p>I'm not a fan of viral licences. I think that in the age of AI, publishing something under the GPL artificially limits
+  the project's audience in favour of another project that will rewrite yours clean-room, without borrowing a single line
+  of code. Given the choice, I'd like to improve Miniware's devices, and I don't mind if they borrow my code, because in
+  my eyes the value is not in software that agents write in a couple of days, but in good hardware. Miniware can't borrow
+  GPL code, so I released this under MIT.</p>
+
+<h2>Time</h2>
+<p>The TS1C and the MHP50 came out about three years ago, and IronOS still doesn't support them: the TS1C request has been
+  open since July 2023 (<a href="https://github.com/Ralim/IronOS/discussions/1736">discussion #1736</a>), the MHP50 one
+  since January 2024 (<a href="https://github.com/Ralim/IronOS/issues/1872">issue #1872</a>). I managed it alone in about
+  five days. Under those conditions I couldn't afford to spend several more weeks talking to maintainers: I have a job and
+  other projects, this was literally a weekend project. And since both firmwares link WCH's closed Bluetooth library,
+  I had some concerns that it wouldn't be GPL-compatible.</p>
+
+<h2>FreeRTOS</h2>
+<p>A device gets IronOS support once FreeRTOS runs on it. That's extra work I avoided: neither OpenWare firmware runs an
+  RTOS. Again, this is a non-commercial project, nobody pays me for it, and I can't spend much time on it.</p>
+
+<h2>Architecture</h2>
+<p>The IronOS architecture fits the TS1C very poorly, with its split into a station with the screen and an iron with the
+  heater, and it fits my plans for SCPI and my own phone app just as poorly. For a while the iron spoke the IronOS
+  Bluetooth services that PineSAM and PineTool read, but it quickly became clear that they were too tight for me. The same
+  goes for the profiles on the MHP50: they are a piece of my other project, for ceramic kilns, and I shudder to imagine
+  coming to the IronOS maintainer and saying "I want to put support for my homemade G-code parser and executor into your
+  firmware, it's only needed for one hot plate, let's add it to mainline. Oh, and you'll be maintaining it too, because
+  I'm not going to join IronOS development properly."</p>
+<p>Besides G-code for the heating profiles, there is a lot of code that has no counterpart in IronOS at all: SCPI over a
+  USB serial port and over Bluetooth, my own bootloader (also speaking SCPI), a log ring that survives a reset, a USB disk
+  with FAT, and so on. Full support for everything I wanted to do in this project would require rewriting half of IronOS
+  my way, and I rate the chances of that as very low.</p>
+
+<h2>The code is open to IronOS</h2>
+<p>The project is completely non-commercial: I don't make money on it and don't plan to, and the
+  <a href="./#donate">donations</a> go to buying new Miniware devices to write firmware for. The code is under MIT, one of
+  the most permissive licences, and MIT is GPL-compatible, so IronOS can take it as is. I brought IronOS a reference
+  implementation for both devices on a silver platter, tested many times on hardware, which makes it much easier to port
+  IronOS to these devices, if its developers want to. My comments with the links were deleted.</p>
+<p>I thought we were here for free software, to make users' lives better, not for everyone to cocoon in their own
+  repository and delete comments about other people's projects. Can you imagine someone coming to the Linux mailing list
+  and saying "I wrote my own OS, it has drivers for things you don't have, here's the link", and the Linux community,
+  instead of happily exclaiming "wow, let's reuse those drivers", deletes the comments and pretends nothing happened, just
+  so as not to admit that someone else's project did better at porting to new hardware?</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT licence
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>为何不用 IronOS — OpenWare</title>
+<meta name="description" content="为什么 OpenWare 是为 Miniware TS1C 和 MHP50 单独编写的固件，而不是在 IronOS 中为它们添加支持：许可证、时间、FreeRTOS 和架构。">
+<link rel="stylesheet" href="../style.css">
+<script src="https://rybbit.vvzvlad.xyz/api/script.js" defer data-site-id="7"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <a href="./"><img src="../img/logo.svg" alt="OpenWare" width="119" height="40"></a>
+  <nav>
+    <a href="ts1c-station.html">TS1C 焊台</a>
+    <a href="ts1c-iron.html">TS1C 烙铁</a>
+    <a href="mhp50.html">MHP50 加热台</a>
+    <a href="emulators.html">模拟器</a>
+    <a href="scpi.html">命令</a>
+    <a href="why-not-ironos.html">为何不用 IronOS</a>
+  </nav>
+  <nav class="lang" aria-label="语言"><a href="../why-not-ironos.html" lang="en">EN</a><a href="../ru/why-not-ironos.html" lang="ru">RU</a><a href="why-not-ironos.html" aria-current="page">中文</a></nav>
+</header>
+
+<main class="doc">
+
+<h1>为何不用 IronOS</h1>
+<p class="lead"><a href="https://github.com/Ralim/IronOS">IronOS</a> 是 Miniware 早期产品的开源固件：TS100、TS80、TS80P
+  和 TS101 烙铁以及 MHP30 加热台。OpenWare 不是它的移植，而是为 TS1C 和 MHP50 单独编写的固件，常有人问为什么。以下是我的理由。</p>
+
+<h2>许可证</h2>
+<p>我不喜欢传染性许可证。我认为在 AI 时代，用 GPL 发布项目是在人为地限制它的受众，成全另一个项目：那个项目会用净室方法重写你的项目，
+  一行代码也不借用。如果可以选择，我希望改进 Miniware 的设备，也不介意他们借用我的代码，因为在我看来，有价值的不是智能体几天就能写出来的软件，
+  而是好的硬件。Miniware 无法借用 GPL 代码，所以我用 MIT 许可证发布了它。</p>
+
+<h2>时间</h2>
+<p>TS1C 和 MHP50 大约三年前上市，IronOS 至今仍不支持它们：TS1C 的请求自 2023 年 7 月起一直开着
+  （<a href="https://github.com/Ralim/IronOS/discussions/1736">讨论 #1736</a>），MHP50 的请求自 2024 年 1 月起
+  （<a href="https://github.com/Ralim/IronOS/issues/1872">问题 #1872</a>）。我一个人大约用了五天就完成了。在这种情况下，
+  我无法再花几周时间和维护者沟通：我有工作，还有别的项目，这实际上是一个周末项目。而且两个固件都链接了 WCH 的闭源蓝牙库，
+  我担心这与 GPL 不兼容。</p>
+
+<h2>FreeRTOS</h2>
+<p>设备要获得 IronOS 支持，首先要在上面运行 FreeRTOS。这是我避开的额外工作：OpenWare 的两个固件都不运行操作系统。
+  再说一次，这是一个非商业项目，没有人为它付钱，我不能在它上面花太多时间。</p>
+
+<h2>架构</h2>
+<p>IronOS 的架构很不适合 TS1C：它分成带屏幕的焊台和带发热体的烙铁；也不适合我在 SCPI 和自己的手机应用上的打算。
+  烙铁曾经一度提供 PineSAM 和 PineTool 读取的 IronOS 蓝牙服务，但很快就发现在它们的框架里我施展不开。MHP50 的加热曲线也一样：
+  它来自我的另一个项目，一个陶瓷窑炉控制器。我很难想象自己去找 IronOS 的维护者说：“我想把我自制的 G-code 解析器和执行器放进你们的固件，
+  它只给一个加热台用，我们把它合进主线吧。哦对了，以后也由你们来维护，因为我不打算正式加入 IronOS 的开发。”</p>
+<p>除了加热曲线用的 G-code，还有大量代码在 IronOS 里完全没有对应：通过 USB 串口和蓝牙的 SCPI、我自己的引导程序（同样使用 SCPI）、
+  复位后仍保留的环形日志、带 FAT 的 USB 磁盘，等等。要完整支持我想在这个项目里实现的一切，得按我的思路重写半个 IronOS，
+  我认为这种可能性非常小。</p>
+
+<h2>代码对 IronOS 开放</h2>
+<p>这个项目完全是非商业的：我不靠它赚钱，也不打算赚钱，<a href="./#donate">捐款</a>用于购买新的 Miniware 设备来编写新的固件。
+  代码采用 MIT，最宽松的许可证之一，而 MIT 与 GPL 兼容，所以 IronOS 可以原样拿去使用。我把两台设备的参考实现送到了 IronOS 面前，
+  它们在硬件上反复验证过，如果 IronOS 的开发者愿意，把 IronOS 移植到这些设备上会容易得多。我附有链接的评论被删除了。</p>
+<p>我以为我们做的是自由软件，是为了让用户的生活更好，而不是每个人都把自己封闭在自己的仓库里、删除关于别人项目的评论。
+  你能想象有人在 Linux 邮件列表里说“我写了自己的操作系统，里面有你们没有的驱动，这是链接”，而 Linux 社区没有高兴地说
+  “哇，我们来复用这些驱动吧”，而是删掉评论、装作什么都没发生，只为了不承认别人的项目在移植到新硬件上做得更成功吗？</p>
+
+</main>
+
+<footer>
+  <a href="./">OpenWare</a> · <a href="https://github.com/openware-project">github.com/openware-project</a> · MIT 许可证
+</footer>
+
+</body>
+</html>
